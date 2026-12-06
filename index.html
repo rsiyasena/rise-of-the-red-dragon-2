@@ -23,27 +23,45 @@
     <button id="btn-pause" class="sys-btn hidden" title="Pause (Esc / Start)">休</button>
   </div>
 
-  <!-- TITLE SCREEN -->
-  <section id="scr-title" class="screen active">
-    <div class="title-panel">
-      <div class="seal-stamp">紅龍</div>
-      <div class="subtitle-kicker">QING DYNASTY · SOUTH CHINA SEA · HD-2D EDITION</div>
-      <h1 class="main-title">Rise of the Red Dragon <span class="roman">II</span></h1>
-      <p class="title-blurb">
-        Stand upon Dragon’s Cove as the tide turns dark. Wield ancient coastal arts,
-        survive the Qing Imperial Navy and undead shore, and cast down Black Fang before the storm swallows the fleet.
-      </p>
-      <div class="title-actions">
-        <button id="btn-start-voyage" class="plaque primary">
-          <span class="plaque-ch">航</span>
-          <span class="plaque-text">Begin Voyage</span>
-        </button>
-        <button id="btn-how" class="plaque">
-          <span class="plaque-ch">卷</span>
-          <span class="plaque-text">Scroll of Arms</span>
-        </button>
+  <!-- TITLE SCREEN — CINEMATIC RED DRAGON STAGE -->
+  <section id="scr-title" class="screen active title-screen">
+    <div class="title-embers" aria-hidden="true">
+      <span class="t-ember e1"></span><span class="t-ember e2"></span><span class="t-ember e3"></span>
+      <span class="t-ember e4"></span><span class="t-ember e5"></span><span class="t-ember e6"></span>
+      <span class="t-ember e7"></span><span class="t-ember e8"></span><span class="t-ember e9"></span>
+      <span class="t-ember e10"></span>
+    </div>
+
+    <div class="title-hero-wrap">
+      <div class="title-dragon-stage">
+        <div class="dragon-aura" aria-hidden="true"></div>
+        <img class="dragon-art" src="./art/title-red-dragon.jpg" alt="Imperial Red Dragon of the South China Sea" />
       </div>
-      <div class="title-foot">WASD / L-Stick Move · Space / A / RB Sea Dash · Q / E / R-Stick Camera · Esc / Start Pause</div>
+
+      <div class="title-lockup">
+        <div class="title-ornament">
+          <span class="orn-line"></span>
+          <div class="seal-stamp title-seal">紅龍</div>
+          <span class="orn-line"></span>
+        </div>
+        <div class="subtitle-kicker">QING DYNASTY · SOUTH CHINA SEA · HD-2D EDITION</div>
+        <h1 class="main-title">Rise of the Red Dragon <span class="roman">II</span></h1>
+        <p class="title-blurb">
+          Stand upon Dragon’s Cove as the tide turns dark. Master ancient coastal arts,
+          weather the Qing Imperial Navy and undead shore, and survive what rises from the deep.
+        </p>
+        <div class="title-actions">
+          <button id="btn-start-voyage" class="plaque primary">
+            <span class="plaque-ch">航</span>
+            <span class="plaque-text">Begin Voyage</span>
+          </button>
+          <button id="btn-how" class="plaque">
+            <span class="plaque-ch">卷</span>
+            <span class="plaque-text">Scroll of Arms</span>
+          </button>
+        </div>
+        <div class="title-foot">WASD / L-Stick Move · Space / A / RB Sea Dash · Q / E / R-Stick Camera · Esc / Start Pause</div>
+      </div>
     </div>
   </section>
 
@@ -98,14 +116,14 @@
 
       <div id="hud-objective" class="mb-objective">
         <span id="obj-check" class="obj-box"></span>
-        <span id="obj-text">Survive to Commander Guo</span>
+        <span id="obj-text">Hold Dragon’s Cove</span>
       </div>
     </div>
 
-    <!-- TOP-CENTER CLUSTER: big bold Boss Countdown timer + Active Boss Bar -->
+    <!-- TOP-CENTER CLUSTER: Voyage Storm Watch Timer + Active Boss Bar -->
     <div class="mb-top-center">
-      <div id="hud-countdown" class="mb-countdown">04:00</div>
-      <div id="hud-countdown-sub" class="mb-countdown-sub">UNTIL COMMANDER GUO</div>
+      <div id="hud-countdown" class="mb-countdown">00:00</div>
+      <div id="hud-countdown-sub" class="mb-countdown-sub">DRAGON’S COVE · FIRST WATCH</div>
       <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
         <div class="boss-head">
           <span id="boss-name">BLACK FANG</span>
@@ -169,11 +187,11 @@
       <h2 class="modal-title">Survive the South China Sea</h2>
       <ul class="how-list">
         <li><strong>Movement (WASD / Arrows / Left Stick):</strong> Directional weapons strike cleanly along your movement direction.</li>
-        <li><strong>Sea Dash (Space / Shift / A / RB):</strong> Swift evasive burst with brief invulnerability to dodge Qing volleys and Black Fang’s Hyper-Beam.</li>
-        <li><strong>Compass Radar:</strong> Track nearby hordes, Sea Serpent elites, pearls, and boss directions in the top-right compass minimap.</li>
-        <li><strong>Boss Trials:</strong> Survive the countdown to <strong>4:00</strong> for Imperial Commander Guo and <strong>7:00</strong> for Black Fang’s Typhoon Arena.</li>
+        <li><strong>Sea Dash (Space / Shift / A / RB):</strong> Swift evasive burst with brief invulnerability to dodge Qing volleys and deadly enemy strikes.</li>
+        <li><strong>Compass Radar:</strong> Track nearby hordes, Sea Serpent elites, pearls, and boss threats in the top-right compass minimap.</li>
+        <li><strong>Trials of the Tide:</strong> Hold the shore as the storm deepens — dread champions and legends of the South China Sea will emerge when the tide turns dark.</li>
         <li><strong>Camera (Q / E / Scroll / Right Stick):</strong> Tilt the HD-2D diorama angle, zoom freely, or press R3 to re-center.</li>
-        <li><strong>Controller Menus:</strong> Navigate all screens, level-up scrolls, and boss duels with D-Pad / Left Stick, [A] Confirm, [B] Back, and [Start] Pause.</li>
+        <li><strong>Controller Menus:</strong> Navigate all screens, level-up scrolls, and pause menus with D-Pad / Left Stick, [A] Confirm, [B] Back, and [Start] Pause.</li>
       </ul>
       <button id="btn-how-close" class="plaque primary">Understood</button>
     </div>

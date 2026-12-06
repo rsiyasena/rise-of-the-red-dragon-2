@@ -10,13 +10,6 @@ function fmtTime(sec) {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
-function fmtCountdown(sec) {
-  const s = Math.max(0, Math.ceil(sec));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, '0')}`;
-}
-
 export class GameUI {
   constructor(callbacks) {
     this.cb = callbacks;
@@ -250,7 +243,7 @@ export class GameUI {
     const dashPrompt = this._usingPad ? 'SEA DASH [A / RB]' : 'SEA DASH [SPACE]';
     $('hud-dash-txt').textContent = p.dashCd <= 0 ? dashPrompt : `DASH ${p.dashCd.toFixed(1)}s`;
 
-    // Top-center Boss Countdown + Active Objective Pill
+    // Top-center Voyage Storm Watch Timer + Active Objective Pill (no boss-timer spoilers!)
     const activeBoss = (sim.boss && !sim.boss.dead) ? sim.boss : ((sim.miniBoss && !sim.miniBoss.dead) ? sim.miniBoss : null);
     const cdEl = $('hud-countdown');
     const cdSub = $('hud-countdown-sub');
@@ -267,20 +260,20 @@ export class GameUI {
       cdEl.className = 'mb-countdown boss';
       cdSub.textContent = 'COMMANDER GUO ENGAGED';
       objWrap.classList.add('hidden');
-    } else if (!sim.miniBossSpawned && sim.time < BAL.miniBossAt) {
-      const rem = BAL.miniBossAt - sim.time;
-      cdEl.textContent = fmtCountdown(rem);
-      cdEl.className = `mb-countdown${rem < 20 ? ' urgent' : ''}`;
-      cdSub.textContent = 'UNTIL COMMANDER GUO';
-      objWrap.className = 'mb-objective';
-      objTxt.textContent = 'Survive to Commander Guo';
     } else {
-      const rem = Math.max(0, BAL.bossAt - sim.time);
-      cdEl.textContent = fmtCountdown(rem);
-      cdEl.className = `mb-countdown${rem < 25 ? ' urgent' : ''}`;
-      cdSub.textContent = 'UNTIL BLACK FANG';
+      cdEl.textContent = fmtTime(sim.time);
+      cdEl.className = 'mb-countdown';
       objWrap.className = 'mb-objective';
-      objTxt.textContent = 'Prepare for Black Fang';
+      if (sim.time < 120) {
+        cdSub.textContent = 'DRAGON’S COVE · FIRST WATCH';
+        objTxt.textContent = 'Hold Dragon’s Cove';
+      } else if (!sim.miniBossSpawned) {
+        cdSub.textContent = 'THE TIDE TURNS DARK';
+        objTxt.textContent = 'Weather the Rising Assault';
+      } else {
+        cdSub.textContent = 'STORM ON THE HORIZON';
+        objTxt.textContent = 'Endure the Deepening Gale';
+      }
     }
 
     // Active Boss Bar
