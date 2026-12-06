@@ -522,6 +522,37 @@ body.in-game #sys-strip {
   display: grid; place-items: center; font-family: var(--font-brush); font-size: 20px; color: var(--gold-bright);
 }
 
+/* Controller Connected Badge & Crisp Gold-Lacquer Focus Ring */
+.sys-chip.pad {
+  color: #7effd4;
+  border-color: rgba(84, 240, 196, 0.55);
+  background: rgba(12, 34, 30, 0.82);
+}
+.sys-chip.pad.active {
+  color: #fff6d2;
+  border-color: var(--gold-bright);
+  background: rgba(154, 42, 34, 0.88);
+  box-shadow: 0 0 10px rgba(248, 214, 128, 0.45);
+}
+
+body.using-gamepad .gp-focus {
+  outline: 2px solid #ffe48a !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px rgba(196, 44, 46, 0.45), 0 0 22px rgba(255, 220, 118, 0.58) !important;
+  transform: translateY(-2px);
+  position: relative;
+  z-index: 4;
+}
+body.using-gamepad .lv-card.gp-focus {
+  border-color: #ffe48a !important;
+  background: linear-gradient(180deg, rgba(64, 26, 28, 0.96), rgba(22, 12, 18, 0.96)) !important;
+  transform: translateY(-5px) scale(1.02);
+}
+body.using-gamepad .hero-card.gp-focus {
+  border-color: #ffe48a !important;
+  transform: translateY(-4px);
+}
+
 @media (max-width: 720px) {
   .lv-grid { grid-template-columns: 1fr; }
   .minimap-shell, #minimap { width: 112px; height: 112px; }

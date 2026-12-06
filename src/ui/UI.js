@@ -26,6 +26,12 @@ export class GameUI {
     this._dmgNodes = [];
     this._mapCanvas = $('minimap');
     this._mapCtx = this._mapCanvas ? this._mapCanvas.getContext('2d') : null;
+    this._padConnected = false;
+    this._usingPad = false;
+    this._menuCtx = null;
+    this._menuIdx = 0;
+    this._selectRow = 0; // 0 = hero cards, 1 = action buttons
+    this._selectBtnIdx = 1; // default Set Sail
 
     this._wireButtons();
     this._renderHeroCards();
@@ -241,7 +247,8 @@ export class GameUI {
     const dashMax = 2.5 * p.st.dashCdMul;
     const dashFrac = p.dashCd <= 0 ? 1 : Math.max(0, 1 - p.dashCd / dashMax);
     $('hud-dash-fill').style.width = `${(dashFrac * 100).toFixed(1)}%`;
-    $('hud-dash-txt').textContent = p.dashCd <= 0 ? 'SEA DASH [SPACE]' : `DASH ${p.dashCd.toFixed(1)}s`;
+    const dashPrompt = this._usingPad ? 'SEA DASH [A / RB]' : 'SEA DASH [SPACE]';
+    $('hud-dash-txt').textContent = p.dashCd <= 0 ? dashPrompt : `DASH ${p.dashCd.toFixed(1)}s`;
 
     // Top-center Boss Countdown + Active Objective Pill
     const activeBoss = (sim.boss && !sim.boss.dead) ? sim.boss : ((sim.miniBoss && !sim.miniBoss.dead) ? sim.miniBoss : null);
@@ -490,5 +497,224 @@ export class GameUI {
   clearDmgNumbers() {
     for (const n of this._dmgNodes) n.el.remove();
     this._dmgNodes.length = 0;
+  }
+
+  /** Sync controller indicator pill & dynamic prompt labels */
+  setGamepadState(connected, usingGamepad) {
+    this._padConnected = connected;
+    this._usingPad = usingGamepad;
+    document.body.classList.toggle('using-gamepad', usingGamepad);
+    const chip = $('badge-pad');
+    if (chip) {
+      chip.classList.toggle('hidden', !connected);
+      chip.classList.toggle('active', usingGamepad);
+    }
+    const lvHint = $('lv-hint');
+    if (lvHint) {
+      lvHint.textContent = usingGamepad
+        ? 'D-Pad / Left Stick to Choose · [A] Confirm · LB / RB Cycle'
+        : 'Press 1, 2, or 3 · D-Pad + [A] · or click a scroll';
+    }
+  }
+
+  getActiveMenuContext() {
+    if (!$('modal-how').classList.contains('hidden')) return 'how';
+    if (!$('modal-over').classList.contains('hidden')) return 'over';
+    if (!$('modal-level').classList.contains('hidden')) return 'level';
+    if (!$('modal-pause').classList.contains('hidden')) return 'pause';
+    if ($('scr-select').classList.contains('active')) return 'select';
+    if ($('scr-title').classList.contains('active')) return 'title';
+    return null;
+  }
+
+  _clearFocusRing() {
+    document.querySelectorAll('.gp-focus').forEach((el) => el.classList.remove('gp-focus'));
+  }
+
+  _setFocusEl(el) {
+    this._clearFocusRing();
+    if (!el) return;
+    el.classList.add('gp-focus');
+    if (this._usingPad) {
+      el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+
+  _syncHeroSelection(idx) {
+    const len = HEROES.length;
+    this.selectedHero = ((idx % len) + len) % len;
+    const grid = $('hero-grid');
+    if (!grid) return;
+    grid.querySelectorAll('.hero-card').forEach((el, j) => {
+      el.classList.toggle('selected', j === this.selectedHero);
+    });
+  }
+
+  _refreshMenuFocus(ctx) {
+    if (!ctx) {
+      this._clearFocusRing();
+      return;
+    }
+    if (ctx === 'how') {
+      this._setFocusEl($('btn-how-close'));
+    } else if (ctx === 'title') {
+      const ids = ['btn-start-voyage', 'btn-how'];
+      this._setFocusEl($(ids[this._menuIdx % ids.length]));
+    } else if (ctx === 'select') {
+      if (this._selectRow === 0) {
+        const cards = $('hero-grid')?.querySelectorAll('.hero-card');
+        this._setFocusEl(cards?.[this.selectedHero] || null);
+      } else {
+        const ids = ['btn-select-back', 'btn-sail-now'];
+        this._setFocusEl($(ids[this._selectBtnIdx % ids.length]));
+      }
+    } else if (ctx === 'level') {
+      const cards = Array.from($('lv-grid')?.querySelectorAll('.lv-card') || []);
+      if (cards.length > 0) {
+        this._menuIdx = ((this._menuIdx % cards.length) + cards.length) % cards.length;
+        this._setFocusEl(cards[this._menuIdx]);
+        cards.forEach((c, i) => {
+          const k = c.querySelector('.lv-key');
+          if (k) k.textContent = this._usingPad ? (i === this._menuIdx ? 'Press [A]' : `Scroll ${i + 1}`) : `Press [${i + 1}]`;
+        });
+      }
+    } else if (ctx === 'pause') {
+      const ids = ['btn-resume', 'btn-toggle-dof', 'btn-jump-guo', 'btn-jump-boss', 'btn-quit'];
+      this._setFocusEl($(ids[this._menuIdx % ids.length]));
+    } else if (ctx === 'over') {
+      const ids = ['btn-retry', 'btn-over-chars'];
+      this._setFocusEl($(ids[this._menuIdx % ids.length]));
+    }
+  }
+
+  /**
+   * End-to-end gamepad menu controller across Title, Hero Select, How-To, Level-Up, Pause & Over.
+   * Returns true while a menu is open so gameplay inputs stay isolated.
+   */
+  handleGamepadMenu(input) {
+    const ctx = this.getActiveMenuContext();
+    if (!ctx) {
+      if (this._menuCtx !== null) {
+        this._menuCtx = null;
+        this._clearFocusRing();
+      }
+      return false;
+    }
+
+    if (ctx !== this._menuCtx) {
+      this._menuCtx = ctx;
+      this._menuIdx = 0;
+      this._selectRow = 0;
+      this._selectBtnIdx = 1;
+      this._refreshMenuFocus(ctx);
+    }
+
+    const nav = input.getMenuNav();
+    const moved = nav.x !== 0 || nav.y !== 0 || nav.lb || nav.rb;
+    const tick = () => {
+      this.cb.onClick();
+      input.rumble(0.0, 0.14, 26);
+    };
+
+    if (ctx === 'how') {
+      if (nav.confirm || nav.back || nav.start) {
+        $('btn-how-close').click();
+      }
+    } else if (ctx === 'title') {
+      if (nav.x !== 0 || nav.y !== 0 || nav.lb || nav.rb) {
+        this._menuIdx = (this._menuIdx + 1) % 2;
+        tick();
+      }
+      if (nav.confirm) {
+        const ids = ['btn-start-voyage', 'btn-how'];
+        $(ids[this._menuIdx]).click();
+      } else if (nav.start) {
+        $('btn-start-voyage').click();
+      }
+    } else if (ctx === 'select') {
+      if (this._selectRow === 0) {
+        const delta = nav.x !== 0 ? nav.x : (nav.rb ? 1 : (nav.lb ? -1 : 0));
+        if (delta !== 0) {
+          this._syncHeroSelection(this.selectedHero + delta);
+          tick();
+        } else if (nav.y > 0) {
+          this._selectRow = 1;
+          this._selectBtnIdx = 1; // Set Sail
+          tick();
+        }
+        if (nav.confirm || nav.start) {
+          input.suppressDash(0.28);
+          $('btn-sail-now').click();
+        } else if (nav.back) {
+          $('btn-select-back').click();
+        }
+      } else {
+        if (nav.x !== 0 || nav.lb || nav.rb) {
+          this._selectBtnIdx = (this._selectBtnIdx + 1) % 2;
+          tick();
+        } else if (nav.y < 0) {
+          this._selectRow = 0;
+          tick();
+        }
+        if (nav.confirm) {
+          if (this._selectBtnIdx === 1) input.suppressDash(0.28);
+          $(this._selectBtnIdx === 0 ? 'btn-select-back' : 'btn-sail-now').click();
+        } else if (nav.start) {
+          input.suppressDash(0.28);
+          $('btn-sail-now').click();
+        } else if (nav.back) {
+          $('btn-select-back').click();
+        }
+      }
+    } else if (ctx === 'level') {
+      const cards = Array.from($('lv-grid')?.querySelectorAll('.lv-card') || []);
+      if (cards.length > 0) {
+        const delta = nav.x !== 0 ? nav.x : (nav.y !== 0 ? nav.y : (nav.rb ? 1 : (nav.lb ? -1 : 0)));
+        if (delta !== 0) {
+          this._menuIdx = ((this._menuIdx + delta) % cards.length + cards.length) % cards.length;
+          tick();
+        }
+        if (nav.confirm) {
+          input.suppressDash(0.28);
+          input.rumble(0.18, 0.45, 70);
+          cards[this._menuIdx]?.click();
+        }
+      }
+    } else if (ctx === 'pause') {
+      const ids = ['btn-resume', 'btn-toggle-dof', 'btn-jump-guo', 'btn-jump-boss', 'btn-quit'];
+      if (nav.y > 0) {
+        this._menuIdx = this._menuIdx === 0 ? 1 : (this._menuIdx === 1 ? 2 : (this._menuIdx <= 3 ? 4 : 0));
+        tick();
+      } else if (nav.y < 0) {
+        this._menuIdx = this._menuIdx === 0 ? 4 : (this._menuIdx === 1 ? 0 : (this._menuIdx <= 3 ? 1 : 2));
+        tick();
+      } else if (nav.x !== 0 && (this._menuIdx === 2 || this._menuIdx === 3)) {
+        this._menuIdx = this._menuIdx === 2 ? 3 : 2;
+        tick();
+      }
+      if (nav.confirm) {
+        input.suppressDash(0.28);
+        $(ids[this._menuIdx]).click();
+      } else if (nav.back || nav.start) {
+        input.suppressDash(0.28);
+        $('btn-resume').click();
+      }
+    } else if (ctx === 'over') {
+      if (nav.x !== 0 || nav.y !== 0 || nav.lb || nav.rb) {
+        this._menuIdx = (this._menuIdx + 1) % 2;
+        tick();
+      }
+      if (nav.confirm || nav.start) {
+        input.suppressDash(0.28);
+        $(this._menuIdx === 0 ? 'btn-retry' : 'btn-over-chars').click();
+      } else if (nav.back) {
+        $('btn-over-chars').click();
+      }
+    }
+
+    if (moved || this._usingPad) {
+      this._refreshMenuFocus(this.getActiveMenuContext());
+    }
+    return true;
   }
 }

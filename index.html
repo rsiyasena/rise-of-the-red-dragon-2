@@ -16,10 +16,11 @@
 
   <!-- Compact system strip (Title/Select top-right; tucked cleanly under minimap in-game) -->
   <div id="sys-strip">
+    <span id="badge-pad" class="sys-chip pad hidden" title="Controller Connected">PAD</span>
     <span id="badge-gpu" class="sys-chip">WebGPU</span>
     <span id="badge-fps" class="sys-chip">60 FPS</span>
     <button id="btn-mute" class="sys-btn" title="Toggle Audio (M)">音 ON</button>
-    <button id="btn-pause" class="sys-btn hidden" title="Pause (Esc)">休</button>
+    <button id="btn-pause" class="sys-btn hidden" title="Pause (Esc / Start)">休</button>
   </div>
 
   <!-- TITLE SCREEN -->
@@ -42,7 +43,7 @@
           <span class="plaque-text">Scroll of Arms</span>
         </button>
       </div>
-      <div class="title-foot">WASD / Arrows Move · Weapons Auto-Fire Along Stride · Space Sea Dash · Q / E Tilt Camera</div>
+      <div class="title-foot">WASD / L-Stick Move · Space / A / RB Sea Dash · Q / E / R-Stick Camera · Esc / Start Pause</div>
     </div>
   </section>
 
@@ -140,7 +141,7 @@
       <div class="subtitle-kicker" id="lv-sub">LEVEL 2 · CHOOSE YOUR ART</div>
       <h2 class="modal-title">The Dragon Grants Strength</h2>
       <div id="lv-grid" class="lv-grid"></div>
-      <div class="lv-hint">Press 1, 2, or 3 · or click a scroll</div>
+      <div id="lv-hint" class="lv-hint">Press 1, 2, or 3 · D-Pad + [A] · or click a scroll</div>
     </div>
   </div>
 
@@ -167,11 +168,12 @@
       <div class="subtitle-kicker">SCROLL OF ARMS</div>
       <h2 class="modal-title">Survive the South China Sea</h2>
       <ul class="how-list">
-        <li><strong>Movement (WASD / Arrows / Gamepad):</strong> Directional weapons strike cleanly along your movement direction.</li>
-        <li><strong>Sea Dash (Space / Shift):</strong> Swift evasive burst with brief invulnerability to dodge Qing volleys and Black Fang’s Hyper-Beam.</li>
+        <li><strong>Movement (WASD / Arrows / Left Stick):</strong> Directional weapons strike cleanly along your movement direction.</li>
+        <li><strong>Sea Dash (Space / Shift / A / RB):</strong> Swift evasive burst with brief invulnerability to dodge Qing volleys and Black Fang’s Hyper-Beam.</li>
         <li><strong>Compass Radar:</strong> Track nearby hordes, Sea Serpent elites, pearls, and boss directions in the top-right compass minimap.</li>
         <li><strong>Boss Trials:</strong> Survive the countdown to <strong>4:00</strong> for Imperial Commander Guo and <strong>7:00</strong> for Black Fang’s Typhoon Arena.</li>
-        <li><strong>Camera (Q / E / Scroll):</strong> Tilt the HD-2D diorama angle or zoom freely at any time.</li>
+        <li><strong>Camera (Q / E / Scroll / Right Stick):</strong> Tilt the HD-2D diorama angle, zoom freely, or press R3 to re-center.</li>
+        <li><strong>Controller Menus:</strong> Navigate all screens, level-up scrolls, and boss duels with D-Pad / Left Stick, [A] Confirm, [B] Back, and [Start] Pause.</li>
       </ul>
       <button id="btn-how-close" class="plaque primary">Understood</button>
     </div>

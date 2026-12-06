@@ -15,6 +15,8 @@ export class CameraRig {
     this.yawTarget = this.yaw;
     this.distance = opts.distance ?? 29;
     this.distanceTarget = this.distance;
+    this._defaultDistance = this.distance;
+    this._bossFraming = false;
     this.minDistance = opts.minDistance ?? 20;
     this.maxDistance = opts.maxDistance ?? 44;
     this.followLambda = opts.followLambda ?? 7.0;
@@ -52,8 +54,12 @@ export class CameraRig {
   }
 
   setBossFraming(active) {
-    this.distanceTarget = active ? 36 : 29;
-    this.pitchTarget = (active ? 38 : 35) * DEG2RAD;
+    const next = !!active;
+    if (next === this._bossFraming) return;
+    this._bossFraming = next;
+    this._defaultDistance = next ? 36 : 29;
+    this.distanceTarget = this._defaultDistance;
+    this.pitchTarget = (next ? 38 : 35) * DEG2RAD;
   }
 
   snap() {
@@ -68,6 +74,15 @@ export class CameraRig {
     if (input) {
       if (input.isDown('KeyQ')) this.yawTarget -= 1.0 * dt;
       if (input.isDown('KeyE')) this.yawTarget += 1.0 * dt;
+      const camIn = input.getCameraInput?.();
+      if (camIn) {
+        if (Math.abs(camIn.yaw) > 0.01) this.yawTarget += camIn.yaw * 1.35 * dt;
+        if (Math.abs(camIn.zoom) > 0.01) this.zoom(camIn.zoom * 14 * dt);
+        if (camIn.reset) {
+          this.yawTarget = 0;
+          this.distanceTarget = this._defaultDistance;
+        }
+      }
       this.yawTarget = clamp(this.yawTarget, -0.55, 0.55);
       if (Math.abs(input.wheelDelta) > 0.01) {
         this.zoom(input.wheelDelta * 0.012);

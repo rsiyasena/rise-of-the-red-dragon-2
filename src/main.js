@@ -74,10 +74,13 @@ async function boot() {
     syncPlayerActor();
     world.setBossArena(null);
     cameraRig.setBossFraming(false);
+    cameraRig.yawTarget = 0;
+    cameraRig.distanceTarget = 29;
     cameraRig.setTargetPosition(sim.player.x, 0, sim.player.z);
     cameraRig.snap();
 
     mode = 'playing';
+    input.suppressDash(0.28);
     ui.showScreen('game');
     ui.setPauseVisible(false);
     ui.hideLevelModal();
@@ -180,6 +183,8 @@ async function boot() {
       switch (ev.type) {
         case 'sfx':
           audio.play(ev.name, { vol: ev.vol ?? 0.8, throttleMs: ev.throttleMs ?? 55, rate: ev.rate ?? 1.0 });
+          if (ev.name === 'player_hurt') input.rumble(0.68, 0.35, 165);
+          else if (ev.name === 'dash') input.rumble(0.14, 0.42, 75);
           break;
         case 'banner':
           ui.showBanner(ev.txt, ev.boss);
@@ -225,6 +230,9 @@ async function boot() {
           break;
         case 'shake':
           cameraRig.shake(ev.intensity, ev.duration);
+          if (ev.intensity >= 0.42) {
+            input.rumble(Math.min(0.85, ev.intensity * 0.72), Math.min(0.6, ev.intensity * 0.45), Math.round((ev.duration || 0.2) * 520));
+          }
           break;
         case 'stormFlash':
           stormFlash = Math.max(stormFlash, ev.amount);
@@ -236,6 +244,7 @@ async function boot() {
         }
         case 'levelup':
           audio.setMusicDuck(true);
+          input.rumble(0.22, 0.55, 140);
           ui.showLevelModal(ev.opts, ev.level);
           break;
         case 'over':
@@ -252,13 +261,18 @@ async function boot() {
     update(dt, elapsed) {
       ui.setFps(engine.time.fps);
 
-      // Global shortcuts
-      if (input.wasPressed('KeyM')) {
+      // Poll connected gamepad once per frame & sync HUD/menu prompts
+      input.pollGamepad(dt);
+      ui.setGamepadState(input.gamepadConnected, input.usingGamepad);
+
+      // Global shortcuts (keyboard M or Gamepad Select/View)
+      if (input.wasPressed('KeyM') || input.wasGamepadPressed('select')) {
         const muted = audio.toggleMute();
         document.getElementById('btn-mute').textContent = muted ? '音 OFF' : '音 ON';
       }
 
       if (mode === 'title') {
+        ui.handleGamepadMenu(input);
         // Scenic live HD-2D diorama camera orbit behind title & captain select!
         const ang = elapsed * 0.14;
         cameraRig.yawTarget = Math.sin(ang) * 0.45;
@@ -277,11 +291,18 @@ async function boot() {
         return;
       }
 
-      // Playing mode shortcuts
-      if (input.wasPressed('Escape') && !sim.over && !sim.player.choosing) {
-        sim.paused = !sim.paused;
-        ui.setPauseVisible(sim.paused);
-        audio.setMusicDuck(sim.paused);
+      // If any in-game modal (Level-Up, Pause, Victory/Game Over) is open, let gamepad navigate it cleanly
+      const menuOpen = ui.handleGamepadMenu(input);
+
+      // Playing mode shortcuts (keyboard Esc or Gamepad Start when not already handled by menu)
+      if (!menuOpen && (input.wasPressed('Escape') || input.wasGamepadPressed('start')) && !sim.over && !sim.player.choosing) {
+        sim.paused = true;
+        ui.setPauseVisible(true);
+        audio.setMusicDuck(true);
+      } else if (menuOpen && input.wasPressed('Escape') && sim.paused && !sim.over && !sim.player.choosing) {
+        sim.paused = false;
+        ui.setPauseVisible(false);
+        audio.setMusicDuck(false);
       }
       if (sim.player.choosing) {
         if (input.wasPressed('Digit1')) { sim.chooseUpgrade(0); if (!sim.player.choosing) { ui.hideLevelModal(); audio.setMusicDuck(false); } }
@@ -295,7 +316,7 @@ async function boot() {
       const worldMoveX = mv.x * basis.rightX + mv.y * basis.downX;
       const worldMoveZ = mv.x * basis.rightZ + mv.y * basis.downZ;
 
-      if ((input.wasPressed('Space') || input.wasPressed('ShiftLeft') || input.wasPressed('ShiftRight') || input.pollGamepadDash()) && !sim.paused && !sim.player.choosing) {
+      if (!menuOpen && (input.wasPressed('Space') || input.wasPressed('ShiftLeft') || input.wasPressed('ShiftRight') || input.pollGamepadDash()) && !sim.paused && !sim.player.choosing) {
         sim.triggerDash(worldMoveX, worldMoveZ);
       }
 
@@ -396,7 +417,7 @@ async function boot() {
       fx.sync(sim, dt, elapsed);
 
       cameraRig.setTargetPosition(p.x, 0, p.z, p.vx * 0.14, p.vz * 0.14);
-      cameraRig.update(dt, input);
+      cameraRig.update(dt, menuOpen ? null : input);
 
       // PostFX hurt vignette + low-HP heartbeat + lightning flash
       stormFlash = Math.max(0, stormFlash - dt * 2.2);
