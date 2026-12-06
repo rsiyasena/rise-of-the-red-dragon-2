@@ -346,14 +346,314 @@ function paintStormBolt() {
       const my = Math.min(fh - 6, by + 12);
       const ex = clamp(mx + dir * 5, 3, fw - 4);
       const ey = Math.min(fh - 4, my + 11);
-      drawBoltSeg(ox, bx, by, mx, my, 0, '#d8fdff', '#38d8ff');
-      drawBoltSeg(ox, mx, my, ex, ey, 0, '#78ecff', '#1c78c0');
+      drawBoltSeg(ox, bx, by, mx, my, 0, '#d8fdff', '#1058b8');
+      drawBoltSeg(ox, mx, my, ex, ey, 0, '#78ecff', '#0c4098');
     }
     // Electric impact sparks around bottom tip
     for (let s = 0; s < 6; s++) {
       const sx = clamp(24 + Math.round((hash2(s + f * 3, 19) - 0.5) * 20), 4, fw - 5);
       const sy = fh - 4 - Math.floor(hash2(s, f + 11) * 12);
       pc.set(ox + sx, sy, s % 2 === 0 ? '#ffffff' : '#68f2ff');
+    }
+  }
+  return { texture: makeTex(pc), frames, fw, fh };
+}
+
+/** Lumina heroSigil (160x160) — ornate concentric mystic rune band + hexagram + 24 pixel runes */
+function paintHeroSigil() {
+  const S = 160, c = 80;
+  const pc = new PixelCanvas(S, S);
+  const pen = makeGreyPen(pc, 0, 0, S, S);
+  const drawLine = (x0, y0, x1, y1, v) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      pen.max(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, v);
+    }
+  };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const r = Math.hypot(x + 0.5 - c, y + 0.5 - c);
+      if (r >= 76 && r < 78.2) pen.set(x, y, L);
+      else if (r >= 78.2 && r < 79.4) pen.set(x, y, MID);
+      else if (r >= 70 && r < 71.2) pen.set(x, y, MID);
+      else if (r >= 56.2 && r < 57.8) pen.set(x, y, L);
+      else if (r >= 27 && r < 28.2) pen.set(x, y, MID);
+      else if (r < 3.6) pen.set(x, y, r < 2 ? W : L);
+    }
+  }
+  const RUNES = [
+    ['#.#', '###', '.#.', '.#.', '.#.'],
+    ['##.', '#.#', '##.', '#.#', '##.'],
+    ['.#.', '#.#', '###', '#.#', '#.#'],
+    ['###', '..#', '.#.', '#..', '###'],
+    ['#..', '#..', '###', '#.#', '###'],
+    ['.#.', '###', '.#.', '###', '.#.'],
+  ];
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2 + 0.13;
+    const rx = Math.round(c + Math.cos(a) * 73.6 - 1);
+    const ry = Math.round(c - Math.sin(a) * 73.6 - 2);
+    const tpl = RUNES[k % RUNES.length];
+    const v = k % 4 === 0 ? L : MID;
+    for (let r = 0; r < tpl.length; r++) {
+      for (let col = 0; col < tpl[r].length; col++) {
+        if (tpl[r][col] === '#') pen.max(rx + col, ry + r, v);
+      }
+    }
+  }
+  const pts = [];
+  for (let k = 0; k < 6; k++) {
+    const a = Math.PI / 2 + (k / 6) * Math.PI * 2;
+    pts.push([c + Math.cos(a) * 56, c - Math.sin(a) * 56]);
+  }
+  for (const tri of [[0, 2, 4], [1, 3, 5]]) {
+    for (let k = 0; k < 3; k++) {
+      const [x0, y0] = pts[tri[k]];
+      const [x1, y1] = pts[tri[(k + 1) % 3]];
+      drawLine(x0, y0, x1, y1, L);
+    }
+  }
+  for (const [px0, py0] of pts) {
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
+      const r = Math.hypot(x, y);
+      if (r <= 3.2) pen.max(px0 + x, py0 + y, r < 1.5 ? W : r < 2.5 ? L : MID);
+    }
+  }
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const r1 = k % 2 ? 16 : 24;
+    drawLine(c + Math.cos(a) * 6, c - Math.sin(a) * 6, c + Math.cos(a) * r1, c - Math.sin(a) * r1, k % 2 ? MID : W);
+  }
+  return { texture: makeTex(pc), frames: 1, fw: S, fh: S };
+}
+
+/** Lumina heroCrack (96x96) — jagged radiating glowing seismic fissures for slams & vortex impacts */
+function paintHeroCrack() {
+  const S = 96, c = 48;
+  const pc = new PixelCanvas(S, S);
+  const pen = makeGreyPen(pc, 0, 0, S, S);
+  const drawSeg = (x0, y0, x1, y1, v, w = 1) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      const x = x0 + (x1 - x0) * t;
+      const y = y0 + (y1 - y0) * t;
+      for (let dy = -w; dy <= w; dy++) for (let dx = -w; dx <= w; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) <= w) pen.max(x + dx, y + dy, v);
+      }
+    }
+  };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const r = Math.hypot(x + 0.5 - c, y + 0.5 - c);
+      if (r >= 8.5 && r < 10.5) pen.set(x, y, (x + y) % 3 ? MID : D);
+      else if (r < 8.5 && hash2(x, y) < 0.16) pen.set(x, y, D);
+    }
+  }
+  const branches = 11;
+  for (let k = 0; k < branches; k++) {
+    let a = (k / branches) * Math.PI * 2 + (hash2(k, 1) - 0.5) * 0.35;
+    const maxLen = 26 + hash2(k, 2) * 19;
+    let x = c + Math.cos(a) * 9.5;
+    let y = c - Math.sin(a) * 9.5;
+    let r = 9.5;
+    let seg = 0;
+    while (r < maxLen) {
+      a += (hash2(k + 3, 10 + seg) - 0.5) * 0.68;
+      const step = 3.2 + hash2(k + 5, 30 + seg) * 2.2;
+      const nx = x + Math.cos(a) * step;
+      const ny = y - Math.sin(a) * step;
+      const hot = r < 20;
+      drawSeg(x, y, nx, ny, hot ? W : r < 32 ? L : MID, hot ? 1 : 0);
+      if (seg === 2 && k % 2 === 0) {
+        const ba = a + (k % 4 === 0 ? 0.65 : -0.65);
+        drawSeg(nx, ny, nx + Math.cos(ba) * 9, ny - Math.sin(ba) * 9, MID, 0);
+      }
+      x = nx; y = ny; r += step; seg++;
+    }
+  }
+  return { texture: makeTex(pc), frames: 1, fw: S, fh: S };
+}
+
+/** Lumina heroCyclone (96x96 x 4) — 3-band rotating wind vortex with swept motes */
+function paintHeroCyclone() {
+  const fw = 96, fh = 96, frames = 4, c = 48;
+  const pc = new PixelCanvas(fw * frames, fh);
+  const bands = [
+    [41.5, 46.5, 4, Math.PI / 8, 1.25],
+    [32.5, 36.0, 2, Math.PI / 4, 1.9],
+    [23.5, 26.0, 4, Math.PI / 8, 0.95],
+  ];
+  for (let i = 0; i < frames; i++) {
+    const pen = makeGreyPen(pc, i * fw, 0, fw, fh);
+    for (let y = 0; y < fh; y++) {
+      for (let x = 0; x < fw; x++) {
+        const dx = x + 0.5 - c, dy = y + 0.5 - c;
+        const r = Math.hypot(dx, dy);
+        const a = Math.atan2(-dy, dx);
+        for (let b = 0; b < bands.length; b++) {
+          const [r0, r1, heads, turn, trail] = bands[b];
+          if (r < r0 || r > r1) continue;
+          const spacing = (Math.PI * 2) / heads;
+          const head = turn * i + b * 0.7;
+          let d = (head - a) % spacing;
+          if (d < 0) d += spacing;
+          if (d > trail) continue;
+          const u = d / trail;
+          const outer = r > r1 - 1.3;
+          if (u > 0.55 && ((x + y + i) & 1)) continue;
+          if (u > 0.8 && ((x * 3 + y) % 4)) continue;
+          pen.max(x, y, u < 0.12 ? (outer ? W : L) : u < 0.4 ? (outer ? L : MID) : u < 0.7 ? MID : D);
+        }
+      }
+    }
+    for (let k = 0; k < 10; k++) {
+      const a = k * 0.63 + (Math.PI / 8) * i + hash2(k, 7) * 0.4;
+      const r = 28 + hash2(k, 3) * 18;
+      pen.max(c + Math.cos(a) * r, c - Math.sin(a) * r, k % 3 ? D : MID);
+    }
+  }
+  return { texture: makeTex(pc), frames, fw, fh };
+}
+
+/** Lumina bruteCleave (80x44 x 4) — heavy sawtooth-edged sweeping crimson dragon crescent */
+function paintBruteCleave() {
+  const fw = 80, fh = 44, frames = 4;
+  const pc = new PixelCanvas(fw * frames, fh);
+  const cx = fw / 2, cy = fh - 2.5, rx = fw / 2 - 1.5, ry = fh - 4;
+  const P = [
+    { a0: 0.1, a1: 1.15 }, { a0: 0.08, a1: 2.3 }, { a0: 0.35, a1: 3.05 }, { a0: 1.7, a1: 3.08 },
+  ];
+  for (let i = 0; i < frames; i++) {
+    const pen = makeGreyPen(pc, i * fw, 0, fw, fh);
+    const { a0, a1 } = P[i];
+    for (let y = 0; y < fh; y++) {
+      for (let x = 0; x < fw; x++) {
+        const dx = (x + 0.5 - cx) / rx, dy = (cy - (y + 0.5)) / ry;
+        const r = Math.hypot(dx, dy);
+        const a = Math.atan2(dy, dx);
+        if (a < a0 || a > a1 || dy < -0.04) continue;
+        const u = (a - a0) / Math.max(1e-6, a1 - a0);
+        const thick = (0.2 + 0.36 * u) * (i === 3 ? 0.6 : 1);
+        const tooth = ((a * 22) % 1) < 0.5 ? 0.05 : 0;
+        if (r > 1 || r < 1 - thick + tooth) continue;
+        if (i === 3 && hash2(x, y) < 0.35) continue;
+        const edge = r > 1 - thick * 0.3;
+        pen.set(x, y, edge ? (u > 0.7 ? W : L) : u > 0.55 ? MID : u > 0.25 ? D : S);
+      }
+    }
+    if (i >= 1) {
+      for (let k = 0; k < 7; k++) {
+        const d = 1.05 + 0.09 * k + 0.05 * i;
+        const aa = a1 - 0.14 * (k % 3) + 0.08 * i;
+        pen.max(cx + Math.cos(aa) * rx * d, cy - Math.sin(aa) * ry * d, k < 2 ? W : L);
+      }
+    }
+  }
+  return { texture: makeTex(pc), frames, fw, fh };
+}
+
+/** Lumina brutePillar (24x56 x 4) — twisting erupting column of fire from mortar/fire impacts */
+function paintFirePillar() {
+  const fw = 24, fh = 56, frames = 4;
+  const pc = new PixelCanvas(fw * frames, fh);
+  for (let i = 0; i < frames; i++) {
+    const ox = i * fw;
+    for (let y = 0; y < fh; y++) {
+      const up = (fh - 1 - y) / (fh - 1); // 0 at base -> 1 at top
+      const sway = Math.sin(up * 5.2 - i * Math.PI * 0.5) * (2.2 + up * 2.5);
+      const half = (1 - up * 0.58) * (7.2 + Math.sin(up * 8 + i * 1.5) * 1.6);
+      for (let x = 0; x < fw; x++) {
+        const d = Math.abs(x + 0.5 - (12 + sway));
+        if (d > half) continue;
+        const n = valueNoise2(x * 0.45, y * 0.35 + i * 4.1);
+        const h = (1 - d / Math.max(0.5, half)) * (1.1 - up * 0.42) + (n - 0.4) * 0.4;
+        const col = flameColor(h, FIRE);
+        if (col) pc.set(ox + x, y, col);
+      }
+    }
+  }
+  return { texture: makeTex(pc), frames, fw, fh };
+}
+
+/** Lumina partyRockSpike (16x24 x 4) — rising, standing, cracking & crumbling stone slam spike */
+function paintRockSpike() {
+  const fw = 16, fh = 24, frames = 4;
+  const pc = new PixelCanvas(fw * frames, fh);
+  const heights = [10, 21, 20, 12];
+  for (let i = 0; i < frames; i++) {
+    const ox = i * fw;
+    const H = heights[i];
+    for (let y = 0; y < H; y++) {
+      const t = y / Math.max(1, H - 1); // 0 top tip -> 1 base
+      const hw = Math.max(0.5, t * 6.5);
+      const py = fh - H + y;
+      for (let x = 0; x < fw; x++) {
+        const dx = x + 0.5 - 8;
+        if (Math.abs(dx) > hw) continue;
+        if (i === 3 && ((x * 5 + y * 3) % 4 === 0)) continue; // crumbling chunks
+        const edge = Math.abs(dx) > hw - 1.1;
+        const crack = i >= 2 && Math.abs(dx - Math.sin(y * 0.7) * 1.4) < 0.7;
+        const col = crack ? '#ffaa44' : edge ? STONE[0] : dx < 0 ? STONE[4] : dx < 2.2 ? STONE[3] : STONE[1];
+        pc.set(ox + x, py, col);
+      }
+    }
+  }
+  return { texture: makeTex(pc), frames, fw, fh };
+}
+
+/** Lumina partyDome (64x40 x 2) — shimmering hex-light protective ward dome for Sea Dash & Heal */
+function paintWardDome() {
+  const fw = 64, fh = 40, frames = 2;
+  const pc = new PixelCanvas(fw * frames, fh);
+  const cx = 32, cy = 38, rx = 29, ry = 34;
+  for (let i = 0; i < frames; i++) {
+    const pen = makeGreyPen(pc, i * fw, 0, fw, fh);
+    for (let y = 0; y < fh; y++) {
+      for (let x = 0; x < fw; x++) {
+        const dx = (x + 0.5 - cx) / rx;
+        const dy = (cy - (y + 0.5)) / ry;
+        if (dy < 0) continue;
+        const r = Math.hypot(dx, dy);
+        if (r > 1.0) continue;
+        const rim = r > 0.85;
+        const base = y >= cy - 3;
+        const hexGrid = ((Math.floor(x / 6) + Math.floor((y + i * 2) / 5)) % 2 === 0)
+          && (x % 6 === 0 || (y + i * 2) % 5 === 0);
+        if (rim) pen.set(x, y, r > 0.93 ? W : L);
+        else if (base) pen.set(x, y, L);
+        else if (hexGrid) pen.set(x, y, i === 0 ? L : W);
+        else if (r > 0.68 && ((x + y + i) % 2 === 0)) pen.set(x, y, D);
+      }
+    }
+  }
+  return { texture: makeTex(pc), frames, fw, fh };
+}
+
+/** Lumina swarmBurst (32x32 x 4) — racing ground ring of flame tongues */
+function paintSwarmBurst() {
+  const fw = 32, fh = 32, frames = 4, c = 16;
+  const pc = new PixelCanvas(fw * frames, fh);
+  const Rs = [5.5, 9, 12, 14.5];
+  const bands = [3.2, 2.8, 2.2, 1.5];
+  for (let i = 0; i < frames; i++) {
+    const pen = makeGreyPen(pc, i * fw, 0, fw, fh);
+    const R = Rs[i], band = bands[i];
+    for (let y = 0; y < fh; y++) {
+      for (let x = 0; x < fw; x++) {
+        const dx = x + 0.5 - c, dy = y + 0.5 - c;
+        const r = Math.hypot(dx, dy);
+        const a = Math.atan2(dy, dx);
+        const tongues = 1.1 * Math.max(0, Math.sin(9 * a + i * 0.9)) + 0.6 * Math.max(0, Math.sin(5 * a - i * 1.3));
+        const outer = R + tongues * (1.2 + i * 0.35);
+        const inner = R - band;
+        if (r <= outer && r >= inner) {
+          if (i >= 2 && ((x * 7 + y * 3 + i) % 5 === 0)) continue;
+          const t = (r - inner) / Math.max(0.5, outer - inner);
+          pen.set(x, y, i === 0 ? (t < 0.6 ? W : L) : t > 0.75 ? D : t > 0.35 ? (i < 2 ? L : MID) : i < 3 ? MID : D);
+        }
+      }
     }
   }
   return { texture: makeTex(pc), frames, fw, fh };
@@ -705,6 +1005,14 @@ export class FxAtlas {
     this.stormBolt = paintStormBolt();
     this.dragonRing = paintDragonRing();
     this.dragonScorch = paintDragonScorch();
+    this.heroSigil = paintHeroSigil();
+    this.heroCrack = paintHeroCrack();
+    this.heroCyclone = paintHeroCyclone();
+    this.bruteCleave = paintBruteCleave();
+    this.firePillar = paintFirePillar();
+    this.rockSpike = paintRockSpike();
+    this.wardDome = paintWardDome();
+    this.swarmBurst = paintSwarmBurst();
     this.decalPebbles = paintShoreDecal('pebbles');
     this.decalMoss = paintShoreDecal('moss');
     this.impactStar = paintImpactStar();

@@ -123,6 +123,7 @@ export class GameSim {
     p.dashCd = 2.5 * p.st.dashCdMul;
     p.touchT = Math.max(p.touchT, 0.30); // generous i-frames through projectiles & beams!
     this.events.push({ type: 'sfx', name: 'wind_blade', vol: 0.72, rate: 1.25 });
+    this.events.push({ type: 'dashCyclone', x: p.x, z: p.z, color: 0x6ef6ff });
     this.events.push({ type: 'burst', x: p.x, y: 0.9, z: p.z, color: 0x6ef6ff, count: 10, speed: 6 });
     return true;
   }
@@ -452,6 +453,7 @@ export class GameSim {
         if (g.kind === 3) {
           p.hp = Math.min(p.maxhp, p.hp + Math.round(p.maxhp * 0.28));
           this.events.push({ type: 'sfx', name: 'heal_chime', vol: 0.85 });
+          this.events.push({ type: 'dashCyclone', x: p.x, z: p.z, color: 0x58ffa8 });
           this.events.push({ type: 'burst', x: p.x, y: 1.0, z: p.z, color: 0xff6e96, count: 12, speed: 5 });
         } else if (g.kind === 4) {
           for (const gg of this.gems) if (gg.kind <= 2) gg.pull = true;
@@ -729,6 +731,7 @@ export class GameSim {
           });
         }
         this.events.push({ type: 'sfx', name: def.sfx, vol: 0.55, throttleMs: 90 });
+        this.events.push({ type: 'dashCyclone', x: p.x, z: p.z, color: 0x8effea });
         break;
       }
       case 'storm': {
@@ -1074,14 +1077,14 @@ export class GameSim {
           }
           this.events.push({ type: 'sfx', name: 'boss_slam', vol: 0.9 });
           this.events.push({ type: 'shake', intensity: 0.6, duration: 0.35 });
-          this.events.push({ type: 'ring', x: e.x, z: e.z, maxR: r, color: 0xffaa38, duration: 0.42 });
+          this.events.push({ type: 'seismicSlam', x: e.x, z: e.z, r, color: 0xffaa38 });
         } else if (e.castKind === 'mortars') {
           for (const m of (e.mortars || [])) {
             if (p.touchT <= 0 && dist2(p.x, p.z, m.x, m.z) < m.r * m.r) {
               this._hurtPlayer(22);
               p.touchT = 0.6;
             }
-            this.events.push({ type: 'ring', x: m.x, z: m.z, maxR: m.r, color: 0xff6b22, duration: 0.36 });
+            this.events.push({ type: 'firePillar', x: m.x, z: m.z, scale: 0.95 });
           }
           e.mortars = null;
           this.events.push({ type: 'sfx', name: 'cannon_fire', vol: 0.9 });
@@ -1143,7 +1146,8 @@ export class GameSim {
       this.events.push({ type: 'sfx', name: 'boss_roar', vol: 1.0 });
       this.events.push({ type: 'shake', intensity: 1.0, duration: 0.7 });
       this.events.push({ type: 'stormFlash', amount: 1.0 });
-      this.events.push({ type: 'ring', x: e.x, z: e.z, maxR: 11, color: 0xc86aff, duration: 0.7 });
+      this.events.push({ type: 'sigil', x: e.x, z: e.z, size: 14, color: 0xd668ff, dur: 1.6 });
+      this.events.push({ type: 'seismicSlam', x: e.x, z: e.z, r: 9.5, color: 0xd068ff });
       this.events.push({ type: 'banner', txt: '黑牙 — THE BLACK PEARL AWAKENS · WITNESS THE ABYSS!', boss: true });
     }
 
@@ -1275,8 +1279,7 @@ export class GameSim {
       }
       this.events.push({ type: 'sfx', name: 'boss_slam', vol: 1.0 });
       this.events.push({ type: 'shake', intensity: 0.85, duration: 0.4 });
-      this.events.push({ type: 'ring', x: e.x, z: e.z, maxR: r, color: 0xff3b52, duration: 0.45 });
-      this.events.push({ type: 'vfxLight', x: e.x, y: 2.0, z: e.z, color: 0xff3b52, intensity: 28, dur: 0.4 });
+      this.events.push({ type: 'seismicSlam', x: e.x, z: e.z, r, color: 0xff3b52 });
     } else if (e.castKind === 'cannon') {
       const n = BAL.bossCannonN + (e.phase2 ? 6 : 0);
       const off = Math.random() * Math.PI * 2;
@@ -1290,14 +1293,15 @@ export class GameSim {
       }
       this.events.push({ type: 'sfx', name: 'boss_slam', vol: 0.95 });
       this.events.push({ type: 'shake', intensity: 0.75, duration: 0.38 });
-      this.events.push({ type: 'ring', x: e.vx, z: e.vz, maxR: cr, color: 0xb652ff, duration: 0.45 });
+      this.events.push({ type: 'sigil', x: e.vx, z: e.vz, size: cr * 2.2, color: 0xc055ff, dur: 1.1 });
+      this.events.push({ type: 'seismicSlam', x: e.vx, z: e.vz, r: cr, color: 0xb652ff });
     } else if (e.castKind === 'mortars') {
       for (const z of (e.mortars || [])) {
         if (p.touchT <= 0 && dist2(p.x, p.z, z.x, z.z) < z.r * z.r) {
           this._hurtPlayer(BAL.bossMortarDmg * fury);
           p.touchT = 0.6;
         }
-        this.events.push({ type: 'ring', x: z.x, z: z.z, maxR: z.r, color: 0xff5a28, duration: 0.4 });
+        this.events.push({ type: 'firePillar', x: z.x, z: z.z, scale: 1.2 });
       }
       e.mortars = null;
       this.events.push({ type: 'sfx', name: 'cannon_fire', vol: 0.95 });

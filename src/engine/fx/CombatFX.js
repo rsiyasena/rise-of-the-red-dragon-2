@@ -112,22 +112,22 @@ function makeTelegraphMaterial(uTime, { isVortex = false } = {}) {
   const pulse = sin(uTime.mul(11.0)).mul(0.22).add(0.92);
 
   const inDisc = smoothstep(float(1.0), float(0.96), rad);
-  const rim = smoothstep(float(0.86), float(0.93), rad).mul(inDisc);
-  const filled = smoothstep(uProg.add(0.04), uProg.sub(0.015), rad).mul(inDisc);
-  const leadEdge = smoothstep(float(0.07), float(0.0), abs(rad.sub(uProg))).mul(inDisc);
-  const lockFlash = smoothstep(float(0.88), float(1.0), uProg);
+  const rim = smoothstep(float(0.89), float(0.95), rad).mul(inDisc);
+  const filled = smoothstep(uProg.add(0.03), uProg.sub(0.015), rad).mul(inDisc);
+  const leadEdge = smoothstep(float(0.045), float(0.0), abs(rad.sub(uProg))).mul(inDisc);
+  const lockFlash = smoothstep(float(0.90), float(1.0), uProg);
 
-  const rimColor = isVortex ? vec3(1.7, 0.35, 2.5) : vec3(2.4, 0.14, 0.24);
-  const fillColor = isVortex ? vec3(0.85, 0.12, 1.55) : vec3(1.35, 0.08, 0.14);
-  const leadColor = vec3(2.4, 1.9, 1.4);
+  const rimColor = isVortex ? vec3(1.65, 0.35, 2.4) : vec3(2.2, 0.14, 0.24);
+  const fillColor = isVortex ? vec3(0.75, 0.12, 1.4) : vec3(1.15, 0.08, 0.14);
+  const leadColor = vec3(2.0, 1.6, 1.2);
 
-  let col = fillColor.mul(0.75);
+  let col = fillColor.mul(0.68);
   col = mix(col, rimColor.mul(pulse), rim);
-  col = mix(col, vec3(2.5, 2.2, 2.0), rim.mul(lockFlash));
-  col = col.add(leadColor.mul(leadEdge));
+  col = mix(col, vec3(2.2, 2.0, 1.8), rim.mul(lockFlash));
+  col = col.add(leadColor.mul(leadEdge.mul(0.82)));
 
   const alpha = inDisc.mul(
-    max(rim.mul(0.96), max(leadEdge.mul(0.92), filled.mul(0.42).add(0.14)))
+    max(rim.mul(0.92), max(leadEdge.mul(0.78), filled.mul(0.32).add(0.10)))
   );
   mat.colorNode = vec4(col, alpha);
   return { mat, uProg };
@@ -321,15 +321,23 @@ export class CombatFX {
     this._starPool = new InstancedParticlePool(this.group, atlas.sparkle, 160, { additive: true, aspectX: 1.0, opacity: 0.96 });
     this._smokePool = new InstancedParticlePool(this.group, atlas.smokePuff, 140, { additive: false, aspectX: 1.0, opacity: 0.62 });
 
-    // 2. Pre-allocated Animated Pixel-Art FX Quad Pools (ZERO runtime shader compiles!)
+    // 2. Pre-allocated Animated Pixel-Art FX Quad Pools (Full Lumina Suite — ZERO runtime compiles!)
     this._pools = {
       blast: new AnimQuadPool(this.group, atlas.dragonBlast, 14, { flat: false, additive: false, hdr: 1.24, renderOrder: 15 }),
       bolt: new AnimQuadPool(this.group, atlas.stormBolt, 14, { flat: false, upPivot: true, additive: true, hdr: 2.05, renderOrder: 18 }),
       ring: new AnimQuadPool(this.group, atlas.dragonRing, 18, { flat: true, additive: true, hdr: 1.48, renderOrder: 11 }),
       slash: new AnimQuadPool(this.group, atlas.slashArc, 14, { flat: true, additive: true, hdr: 1.75, renderOrder: 14 }),
+      cleave: new AnimQuadPool(this.group, atlas.bruteCleave, 14, { flat: true, additive: true, hdr: 1.85, renderOrder: 14 }),
       wave: new AnimQuadPool(this.group, atlas.waveArc, 14, { flat: true, additive: true, hdr: 1.75, renderOrder: 14 }),
       impact: new AnimQuadPool(this.group, atlas.impactStar, 26, { flat: false, additive: true, hdr: 1.9, renderOrder: 17 }),
       crit: new AnimQuadPool(this.group, atlas.critCross, 16, { flat: false, additive: true, hdr: 2.2, renderOrder: 18 }),
+      sigil: new AnimQuadPool(this.group, atlas.heroSigil, 10, { flat: true, additive: true, hdr: 1.65, renderOrder: 7 }),
+      crack: new AnimQuadPool(this.group, atlas.heroCrack, 12, { flat: true, additive: true, hdr: 1.55, renderOrder: 7 }),
+      cyclone: new AnimQuadPool(this.group, atlas.heroCyclone, 10, { flat: true, additive: true, hdr: 1.65, renderOrder: 10 }),
+      firePillar: new AnimQuadPool(this.group, atlas.firePillar, 14, { flat: false, upPivot: true, additive: false, hdr: 1.38, renderOrder: 15 }),
+      rockSpike: new AnimQuadPool(this.group, atlas.rockSpike, 28, { flat: false, upPivot: true, additive: false, hdr: 1.18, renderOrder: 14 }),
+      wardDome: new AnimQuadPool(this.group, atlas.wardDome, 6, { flat: false, upPivot: true, additive: true, hdr: 1.75, renderOrder: 16 }),
+      swarmBurst: new AnimQuadPool(this.group, atlas.swarmBurst, 14, { flat: true, additive: true, hdr: 1.7, renderOrder: 11 }),
     };
 
     // 3. Pre-allocated Shared Materials for Projectiles, Pickups, Scorches & Bolts
@@ -414,20 +422,21 @@ export class CombatFX {
   }
 
   spawnSlash(x, z, angle, radius, arc, colorHex = 0x58f0e8, duration = 0.24, isWave = false) {
-    const pool = isWave ? this._pools.wave : this._pools.slash;
+    // Tide Whip uses Lumina heroWave; Dragon Sword uses Lumina bruteCleave sawtooth dragon crescent!
+    const pool = isWave ? this._pools.wave : this._pools.cleave;
     const rotY = -angle - Math.PI * 0.5;
-    const span = radius * 2.05;
+    const span = radius * 2.1;
     pool.spawn({
       x: x + Math.cos(angle) * (radius * 0.35),
       y: 0.72,
       z: z + Math.sin(angle) * (radius * 0.35),
-      w: span, h: radius * 1.15, rotY, tintHex: colorHex, hdr: 1.8, duration, grow: 0.14,
+      w: span, h: radius * 1.2, rotY, tintHex: colorHex, hdr: 1.82, duration, grow: 0.14,
     });
-    pool.spawn({
+    this._pools.slash.spawn({
       x: x + Math.cos(angle) * (radius * 0.42),
       y: 0.78,
       z: z + Math.sin(angle) * (radius * 0.42),
-      w: span * 0.92, h: radius * 1.05, rotY, tintHex: 0xffffff, hdr: 1.35, opacity: 0.72, duration: duration * 0.7,
+      w: span * 0.9, h: radius * 1.0, rotY, tintHex: 0xffffff, hdr: 1.35, opacity: 0.72, duration: duration * 0.7,
     });
     for (let i = 0; i < 6; i++) {
       const a = angle + (Math.random() - 0.5) * arc;
@@ -436,6 +445,62 @@ export class CombatFX {
         color: colorHex, vx: Math.cos(a) * 6.5, vy: 1.8, vz: Math.sin(a) * 6.5, life: 0.24, size: 0.36,
       });
     }
+  }
+
+  /** Lumina Seismic Slam FX: glowing `heroCrack` ground fissures + ring of erupting `partyRockSpike` stones! */
+  spawnSeismicSlam(x, z, radius = 6.5, colorHex = 0xff5a38) {
+    this._pools.crack.spawn({
+      x, y: 0.08, z, w: radius * 2.1, h: radius * 2.1,
+      rotY: Math.random() * Math.PI * 2, tintHex: colorHex, hdr: 1.7, duration: 1.45,
+    });
+    this.spawnRing(x, z, radius * 1.05, colorHex, 0.45);
+    const spikes = 7;
+    for (let i = 0; i < spikes; i++) {
+      const a = (i / spikes) * Math.PI * 2 + Math.random() * 0.3;
+      const rr = radius * (0.48 + (i % 2) * 0.28);
+      this._pools.rockSpike.spawn({
+        x: x + Math.cos(a) * rr,
+        y: 0.02,
+        z: z + Math.sin(a) * rr,
+        w: 1.35, h: 2.15,
+        tintHex: 0xffffff, hdr: 1.2, duration: 0.72,
+      });
+    }
+    this.burst(x, 0.7, z, colorHex, 14, 7.5, 'streak');
+    this.burst(x, 0.6, z, 0x7a7068, 8, 3.2, 'smoke');
+    this.lighting.flashVfxLight(x, 2.2, z, colorHex, 30, 0.38, 18);
+  }
+
+  /** Lumina Erupting Fire Pillar (Mortar strikes & Fire Talisman heart!) */
+  spawnFirePillar(x, z, scale = 1.0) {
+    this._pools.firePillar.spawn({
+      x, y: 0.02, z, w: 2.4 * scale, h: 5.4 * scale,
+      tintHex: 0xffffff, hdr: 1.42, duration: 0.56, grow: 0.08,
+    });
+    this._pools.swarmBurst.spawn({
+      x, y: 0.12, z, w: 4.2 * scale, h: 4.2 * scale,
+      rotY: Math.random() * Math.PI * 2, tintHex: 0xff8a2a, hdr: 1.75, duration: 0.36,
+    });
+  }
+
+  /** Lumina Wind Cyclone Vortex (`heroCyclone`) + Protective Hex Ward Dome (`partyDome`) on Sea Dash / Wind Fan / Heal! */
+  spawnDashCyclone(x, z, colorHex = 0x58f4ff) {
+    this._pools.cyclone.spawn({
+      x, y: 0.16, z, w: 4.8, h: 4.8,
+      rotY: Math.random() * Math.PI * 2, tintHex: colorHex, hdr: 1.7, duration: 0.38, grow: 0.25,
+    });
+    this._pools.wardDome.spawn({
+      x, y: 0.02, z, w: 3.4, h: 2.6,
+      tintHex: colorHex, hdr: 2.15, opacity: 0.96, duration: 0.36, grow: 0.14,
+    });
+  }
+
+  /** Lumina Mystic Ground Sigil (`heroSigil`) for Boss Phase 2, Level-Up & Storm Call! */
+  spawnSigil(x, z, size = 6.5, colorHex = 0xffd860, duration = 1.1) {
+    this._pools.sigil.spawn({
+      x, y: 0.09, z, w: size, h: size,
+      rotY: Math.random() * Math.PI * 2, tintHex: colorHex, hdr: 1.72, duration, grow: 0.08,
+    });
   }
 
   spawnRing(x, z, maxR, colorHex = 0xff9238, duration = 0.42) {
@@ -447,10 +512,14 @@ export class CombatFX {
 
   /** Crisp 4-layer Lumina Fire Combustion (tighter hi-res 72px pixel blast + shrapnel embers + soot!) */
   spawnFireExplosion(x, z, radius = 3.0, colorHex = 0xffffff) {
-    // 1. Crisp 72x72 6-frame full-color pixel fireball (tight scale = crisp 16-PPU texels!)
+    // 1. Crisp 72x72 6-frame full-color pixel fireball + erupting fire tongue ring!
     this._pools.blast.spawn({
       x, y: radius * 0.34, z, w: radius * 1.28, h: radius * 1.28,
       tintHex: colorHex, hdr: 1.26, duration: 0.44, grow: 0.14,
+    });
+    this._pools.swarmBurst.spawn({
+      x, y: 0.12, z, w: radius * 1.85, h: radius * 1.85,
+      rotY: Math.random() * Math.PI * 2, tintHex: 0xff8c28, hdr: 1.65, duration: 0.34,
     });
     // 2. Breaking shockwave ring
     this.spawnRing(x, z, radius * 0.98, 0xff9a38, 0.36);
@@ -504,7 +573,7 @@ export class CombatFX {
     if (elite) this.spawnRing(x, z, 3.5, 0x52ffa8, 0.42);
   }
 
-  /** Crisp Pixel-Art Forked Jagged Sky-to-Ground Storm Call Lightning (matches Lumina HD-2D aesthetic!) */
+  /** Crisp Pixel-Art Forked Jagged Sky-to-Ground Storm Call Lightning + Arcane Rune Sigil! */
   spawnLightning(x, z) {
     // 1. 4-frame jagged forked pixel lightning billboard anchored cleanly at ground impact!
     this._pools.bolt.spawn({
@@ -512,7 +581,8 @@ export class CombatFX {
       w: 5.2, h: 15.5,
       tintHex: 0xffffff, hdr: 2.1, duration: 0.28, grow: 0,
     });
-    // 2. Electric impact starburst + finely segmented breaking pixel ring + electric sparks!
+    // 2. Brief glowing arcane ground sigil + electric starburst + breaking pixel ring + sparks!
+    this._pools.sigil.spawn({ x, y: 0.09, z, w: 4.8, h: 4.8, rotY: Math.random() * Math.PI, tintHex: 0x62ecff, hdr: 1.75, duration: 0.48 });
     this._pools.impact.spawn({ x, y: 0.85, z, w: 2.6, h: 2.6, tintHex: 0x9ef8ff, hdr: 2.2, duration: 0.22 });
     this.spawnRing(x, z, 2.6, 0x4ee8ff, 0.34);
     this.burst(x, 0.85, z, 0x8ef4ff, 12, 7.2, 'star');
@@ -521,6 +591,8 @@ export class CombatFX {
   }
 
   spawnLevelPillar(x, z) {
+    this.spawnSigil(x, z, 7.2, 0xffd860, 1.05);
+    this._pools.wardDome.spawn({ x, y: 0.02, z, w: 3.8, h: 3.0, tintHex: 0xffdf68, hdr: 1.85, duration: 0.65 });
     const geo = new THREE.CylinderGeometry(1.3, 1.8, 13, 14, 1, true);
     const mesh = new THREE.Mesh(geo, this._sharedMats.pillar);
     mesh.position.set(x, 6.5, z);

@@ -190,6 +190,18 @@ async function boot() {
         case 'fireExplosion':
           fx.spawnFireExplosion(ev.x, ev.z, ev.r);
           break;
+        case 'seismicSlam':
+          fx.spawnSeismicSlam(ev.x, ev.z, ev.r, ev.color);
+          break;
+        case 'firePillar':
+          fx.spawnFirePillar(ev.x, ev.z, ev.scale);
+          break;
+        case 'dashCyclone':
+          fx.spawnDashCyclone(ev.x, ev.z, ev.color);
+          break;
+        case 'sigil':
+          fx.spawnSigil(ev.x, ev.z, ev.size, ev.color, ev.dur);
+          break;
         case 'hitEffect':
           fx.spawnHitEffect(ev.x, ev.y, ev.z, { crit: ev.crit, kx: ev.kx, kz: ev.kz });
           break;
