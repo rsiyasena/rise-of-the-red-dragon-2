@@ -241,7 +241,8 @@ export class GameUI {
     const dashMax = 2.5 * p.st.dashCdMul;
     const dashFrac = p.dashCd <= 0 ? 1 : Math.max(0, 1 - p.dashCd / dashMax);
     $('hud-dash-fill').style.width = `${(dashFrac * 100).toFixed(1)}%`;
-    const dashPrompt = this._usingPad ? 'SEA DASH [A / RB]' : 'SEA DASH [SPACE]';
+    const showPadHints = this._padConnected || this._usingPad;
+    const dashPrompt = showPadHints ? 'SEA DASH [A / RB]' : 'SEA DASH [SPACE]';
     $('hud-dash-txt').textContent = p.dashCd <= 0 ? dashPrompt : `DASH ${p.dashCd.toFixed(1)}s`;
 
     // Top-center Voyage Storm Watch Timer + Active Objective Pill (no boss-timer spoilers!)
@@ -536,21 +537,28 @@ export class GameUI {
     this._dmgNodes.length = 0;
   }
 
-  /** Sync controller indicator pill & dynamic prompt labels */
+  /** Sync controller indicator pill & dynamic prompt labels whenever a controller is attached */
   setGamepadState(connected, usingGamepad) {
     this._padConnected = connected;
     this._usingPad = usingGamepad;
+    const showPad = connected || usingGamepad;
+    document.body.classList.toggle('pad-connected', connected);
     document.body.classList.toggle('using-gamepad', usingGamepad);
     const chip = $('badge-pad');
     if (chip) {
       chip.classList.toggle('hidden', !connected);
       chip.classList.toggle('active', usingGamepad);
     }
+    const btnPause = $('btn-pause');
+    if (btnPause) {
+      btnPause.textContent = showPad ? 'START' : '休';
+      btnPause.title = showPad ? 'Pause (Start / Esc)' : 'Pause (Esc)';
+    }
     const lvHint = $('lv-hint');
     if (lvHint) {
-      lvHint.textContent = usingGamepad
-        ? 'D-Pad / Left Stick to Choose · [A] Confirm · LB / RB Cycle'
-        : 'Press 1, 2, or 3 · D-Pad + [A] · or click a scroll';
+      lvHint.innerHTML = showPad
+        ? '<kbd class="gp-btn">D-PAD</kbd> / <kbd class="gp-btn">LB·RB</kbd> Choose Scroll &nbsp;·&nbsp; <kbd class="gp-btn a">A</kbd> Confirm'
+        : 'Press 1, 2, or 3 · or click a scroll';
     }
   }
 
@@ -612,7 +620,8 @@ export class GameUI {
         this._setFocusEl(cards[this._menuIdx]);
         cards.forEach((c, i) => {
           const k = c.querySelector('.lv-key');
-          if (k) k.textContent = this._usingPad ? (i === this._menuIdx ? 'Press [A]' : `Scroll ${i + 1}`) : `Press [${i + 1}]`;
+          const showPad = this._padConnected || this._usingPad;
+          if (k) k.textContent = showPad ? (i === this._menuIdx ? 'Press [A]' : `Scroll ${i + 1}`) : `Press [${i + 1}]`;
         });
       }
     } else if (ctx === 'pause') {
@@ -749,7 +758,7 @@ export class GameUI {
       }
     }
 
-    if (moved || this._usingPad) {
+    if (moved || this._usingPad || this._padConnected) {
       this._refreshMenuFocus(this.getActiveMenuContext());
     }
     return true;

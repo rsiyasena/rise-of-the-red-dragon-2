@@ -652,7 +652,8 @@ body.in-game #sys-strip {
   box-shadow: 0 0 10px rgba(248, 214, 128, 0.45);
 }
 
-body.using-gamepad .gp-focus {
+body.using-gamepad .gp-focus,
+body.pad-connected .gp-focus {
   outline: 2px solid #ffe48a !important;
   outline-offset: 3px;
   box-shadow: 0 0 0 4px rgba(196, 44, 46, 0.45), 0 0 22px rgba(255, 220, 118, 0.58) !important;
@@ -660,14 +661,64 @@ body.using-gamepad .gp-focus {
   position: relative;
   z-index: 4;
 }
-body.using-gamepad .lv-card.gp-focus {
+body.using-gamepad .lv-card.gp-focus,
+body.pad-connected .lv-card.gp-focus {
   border-color: #ffe48a !important;
   background: linear-gradient(180deg, rgba(64, 26, 28, 0.96), rgba(22, 12, 18, 0.96)) !important;
   transform: translateY(-5px) scale(1.02);
 }
-body.using-gamepad .hero-card.gp-focus {
+body.using-gamepad .hero-card.gp-focus,
+body.pad-connected .hero-card.gp-focus {
   border-color: #ffe48a !important;
   transform: translateY(-4px);
+}
+
+/* Controller Button Hint Bars — automatically appear whenever a controller is attached */
+.pad-hints {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 14px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #e6d5b8;
+}
+body.pad-connected .pad-hints {
+  display: flex;
+}
+.pad-hints span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.gp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff6dc;
+  background: rgba(34, 24, 28, 0.92);
+  border: 1px solid rgba(245, 214, 140, 0.72);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.gp-btn.a {
+  background: linear-gradient(180deg, #28a65a, #166a38);
+  border-color: #9effc2;
+  color: #ffffff;
+}
+.gp-btn.b {
+  background: linear-gradient(180deg, #d6323c, #8a1620);
+  border-color: #ff9ea6;
+  color: #ffffff;
 }
 
 @media (max-width: 720px) {

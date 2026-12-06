@@ -86,6 +86,9 @@ export class SpriteActor extends THREE.Group {
     this.bank = bank;
     this.key = key;
     this.height = opts.height ?? 2.35;
+    this.isHero = !!opts.isHero;
+    this.brightness = opts.brightness ?? (this.isHero ? 1.24 : 1.15);
+    this.ambientLift = opts.ambientLift ?? (this.isHero ? 0.84 : 0.68);
     this.castShadow = opts.castShadow ?? true;
     this.direction = 'south';
     this._animT = Math.random() * 10;
@@ -128,7 +131,7 @@ export class SpriteActor extends THREE.Group {
       const ringMat = new THREE.MeshBasicNodeMaterial({
         color: opts.bossRingHex,
         transparent: true,
-        opacity: 0.78,
+        opacity: opts.ringOpacity ?? 0.78,
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
@@ -160,13 +163,15 @@ export class SpriteActor extends THREE.Group {
       const sample = texture(tex, vec2(uCoord, vCoord));
 
       mat.opacityNode = sample.a;
-      const tinted = mix(sample.rgb, this.uFlashColor, this.uFlash);
+      // Vivid character color lift so hero & enemies pop sharply off sunlit sand AND dark twilight cobbles!
+      const lifted = sample.rgb.mul(this.brightness);
+      const tinted = mix(lifted, this.uFlashColor, this.uFlash);
       mat.colorNode = tinted;
-      // Subtle ambient lift + combat hit/aura HDR emissive so sprites read cleanly at night & glow on flash
+      // Strong wrap-lit self-illumination (prevents back-lit billboard darkening when sun is behind -Z!)
       const flashEm = this.uFlashColor.mul(this.uFlash.mul(1.85));
       const auraEm = this.uAuraColor.mul(this.uAura.mul(0.85));
-      const nightLift = sample.rgb.mul(0.24);
-      mat.emissiveNode = nightLift.add(flashEm).add(auraEm);
+      const spriteLift = lifted.mul(this.ambientLift);
+      mat.emissiveNode = spriteLift.add(flashEm).add(auraEm);
     }
     return mat;
   }

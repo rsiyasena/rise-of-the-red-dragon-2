@@ -19,6 +19,8 @@ export class Input {
     this.gamepadConnected = false;
     this.gamepadName = '';
     this.usingGamepad = false;
+    this._lastMouseX = null;
+    this._lastMouseY = null;
     this._padBtns = new Map();
     this._padPrevBtns = new Map();
     this._padPressed = new Set();
@@ -44,8 +46,13 @@ export class Input {
     this._onKeyUp = (e) => {
       this._down.delete(e.code);
     };
-    this._onMouseMove = () => {
-      if (this.usingGamepad) this.usingGamepad = false;
+    this._onMouseMove = (e) => {
+      if (this._lastMouseX !== null) {
+        const moveDist = Math.hypot(e.clientX - this._lastMouseX, e.clientY - this._lastMouseY);
+        if (moveDist > 24 && this.usingGamepad) this.usingGamepad = false;
+      }
+      this._lastMouseX = e.clientX;
+      this._lastMouseY = e.clientY;
     };
     this._onBlur = () => {
       this._down.clear();
@@ -109,6 +116,7 @@ export class Input {
     if (this._dashLockout > 0) this._dashLockout = Math.max(0, this._dashLockout - dt);
 
     const gp = this._getActiveGamepad();
+    const wasConnected = this.gamepadConnected;
     this.gamepadConnected = !!gp;
     if (!gp) {
       this._padBtns.clear();
@@ -118,6 +126,7 @@ export class Input {
       this._navRepeatT = 0;
       return;
     }
+    if (!wasConnected) this.usingGamepad = true;
     this.gamepadName = gp.id || 'Controller';
 
     const btnDown = (idx, thresh = 0.45) => {

@@ -49,7 +49,13 @@ async function boot() {
       engine.scene.remove(playerActor);
       playerActor.dispose();
     }
-    playerActor = new SpriteActor(spriteBank, sim.player.hero.id, { height: 2.55, castShadow: true });
+    playerActor = new SpriteActor(spriteBank, sim.player.hero.id, {
+      height: 2.55,
+      isHero: true,
+      castShadow: true,
+      bossRingHex: 0x48efff,
+      ringOpacity: 0.42,
+    });
     playerActor.position.set(sim.player.x, 0, sim.player.z);
     engine.scene.add(playerActor);
   }
