@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rise of the Red Dragon II — HD-2D Survivors</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=Ma+Shan+Zheng&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="viewport"></div>
+  <div id="dmg-layer"></div>
+
+  <!-- Top-right status strip -->
+  <div id="sys-strip">
+    <span id="badge-gpu" class="sys-chip">WebGPU</span>
+    <span id="badge-fps" class="sys-chip">60 FPS</span>
+    <button id="btn-mute" class="sys-btn" title="Toggle Audio (M)">音 ON</button>
+    <button id="btn-pause" class="sys-btn hidden" title="Pause (Esc)">休 PAUSE</button>
+  </div>
+
+  <!-- TITLE SCREEN -->
+  <section id="scr-title" class="screen active">
+    <div class="title-panel">
+      <div class="seal-stamp">紅龍</div>
+      <div class="subtitle-kicker">QING DYNASTY · SOUTH CHINA SEA · HD-2D EDITION</div>
+      <h1 class="main-title">Rise of the Red Dragon <span class="roman">II</span></h1>
+      <p class="title-blurb">
+        Stand upon Dragon’s Cove as the tide turns dark. Wield ancient coastal arts,
+        survive the Qing Imperial Navy and undead shore, and cast down Black Fang before the storm swallows the fleet.
+      </p>
+      <div class="title-actions">
+        <button id="btn-start-voyage" class="plaque primary">
+          <span class="plaque-ch">航</span>
+          <span class="plaque-text">Begin Voyage</span>
+        </button>
+        <button id="btn-how" class="plaque">
+          <span class="plaque-ch">卷</span>
+          <span class="plaque-text">Scroll of Arms</span>
+        </button>
+      </div>
+      <div class="title-foot">WASD / Arrows Move · Weapons Auto-Fire Along Stride · Space Sea Dash · Q / E Tilt Camera</div>
+    </div>
+  </section>
+
+  <!-- HERO SELECT SCREEN -->
+  <section id="scr-select" class="screen">
+    <div class="select-wrap">
+      <div class="sec-head">
+        <div class="subtitle-kicker">CHOOSE YOUR CAPTAIN</div>
+        <h2>Champions of the Red Dragon</h2>
+      </div>
+      <div id="hero-grid" class="hero-grid"></div>
+      <div class="select-actions">
+        <button id="btn-select-back" class="plaque small">Back</button>
+        <button id="btn-sail-now" class="plaque primary">
+          <span class="plaque-ch">戰</span>
+          <span class="plaque-text">Set Sail</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="xp-bar-wrap">
+        <div id="xp-fill" class="xp-fill"></div>
+        <span id="xp-label" class="xp-label">Lv. 1</span>
+      </div>
+      <div class="hud-stats-row">
+        <div class="stat-pill"><span class="ch">時</span><span id="hud-time">00:00</span></div>
+        <div class="stat-pill"><span class="ch">斬</span><span id="hud-kills">0</span></div>
+        <div class="stat-pill"><span class="ch">珠</span><span id="hud-pearls">0</span></div>
+      </div>
+      <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+        <div class="boss-head">
+          <span id="boss-name">BLACK FANG</span>
+          <span id="boss-phase">PHASE I</span>
+        </div>
+        <div class="boss-track"><div id="boss-fill" class="boss-fill"></div></div>
+      </div>
+    </div>
+
+    <div id="banner" class="banner hidden"></div>
+
+    <div class="hud-bottom">
+      <div class="hero-plaque">
+        <div class="portrait-frame">
+          <img id="hud-portrait" alt="Hero" />
+        </div>
+        <div class="hero-meters">
+          <div class="hero-name-row">
+            <span id="hud-hero-name">Li Wei</span>
+            <span id="hud-hp-txt" class="hp-num">65 / 65</span>
+          </div>
+          <div class="hp-track"><div id="hud-hp-fill" class="hp-fill"></div></div>
+          <div class="dash-row">
+            <span class="dash-lbl">SEA DASH [SPACE]</span>
+            <div class="dash-track"><div id="hud-dash-fill" class="dash-fill"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="hud-build" class="hud-build"></div>
+    </div>
+  </div>
+
+  <!-- LEVEL-UP MODAL -->
+  <div id="modal-level" class="modal hidden">
+    <div class="modal-card level-card">
+      <div class="subtitle-kicker" id="lv-sub">LEVEL 2 · CHOOSE YOUR ART</div>
+      <h2 class="modal-title">The Dragon Grants Strength</h2>
+      <div id="lv-grid" class="lv-grid"></div>
+      <div class="lv-hint">Press 1, 2, or 3 · or click a scroll</div>
+    </div>
+  </div>
+
+  <!-- PAUSE MODAL -->
+  <div id="modal-pause" class="modal hidden">
+    <div class="modal-card pause-card">
+      <div class="subtitle-kicker">VOYAGE PAUSED</div>
+      <h2 class="modal-title">Calm Upon the Waters</h2>
+      <div class="pause-actions">
+        <button id="btn-resume" class="plaque primary">Resume Voyage</button>
+        <button id="btn-toggle-dof" class="plaque small">Tilt-Shift DOF: ON</button>
+        <div class="boss-test-row">
+          <button id="btn-jump-guo" class="plaque small gold-outline">Skirmish: Commander Guo</button>
+          <button id="btn-jump-boss" class="plaque small gold-outline">Duel: Black Fang</button>
+        </div>
+        <button id="btn-quit" class="plaque small">Return to Port</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOW TO PLAY MODAL -->
+  <div id="modal-how" class="modal hidden">
+    <div class="modal-card how-card">
+      <div class="subtitle-kicker">SCROLL OF ARMS</div>
+      <h2 class="modal-title">Survive the South China Sea</h2>
+      <ul class="how-list">
+        <li><strong>Movement (WASD / Arrows / Gamepad):</strong> Directional weapons strike cleanly along your movement direction.</li>
+        <li><strong>Sea Dash (Space / Shift):</strong> Swift evasive burst with brief invulnerability to dodge Qing volleys and Black Fang’s Hyper-Beam.</li>
+        <li><strong>Spirit Pearls:</strong> Defeated foes drop luminous pearls. Level up to master 8 Coastal Arts &amp; 8 Pirate Boons.</li>
+        <li><strong>Boss Trials:</strong> Survive to <strong>4:00</strong> to face Imperial Commander Guo, and <strong>7:00</strong> to confront Black Fang inside his Typhoon Arena.</li>
+        <li><strong>Camera (Q / E / Scroll):</strong> Tilt the HD-2D diorama angle or zoom freely at any time.</li>
+      </ul>
+      <button id="btn-how-close" class="plaque primary">Understood</button>
+    </div>
+  </div>
+
+  <!-- GAME OVER / VICTORY MODAL -->
+  <div id="modal-over" class="modal hidden">
+    <div class="modal-card over-card">
+      <div id="over-seal" class="seal-stamp large">勝</div>
+      <h2 id="over-title" class="modal-title">The Red Dragon Rises</h2>
+      <p id="over-sub" class="over-sub">Black Fang falls to the depths; the South China Sea remembers your name.</p>
+      <div id="over-stats" class="over-stats"></div>
+      <div class="over-actions">
+        <button id="btn-retry" class="plaque primary">Sail Again</button>
+        <button id="btn-over-chars" class="plaque small">Choose Captain</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Mobile Touch Joystick -->
+  <div id="touch-stick" class="touch-stick hidden"><div id="touch-knob" class="touch-knob">舵</div></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

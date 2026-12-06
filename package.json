@@ -1,0 +1,18 @@
+{
+  "name": "rise-of-the-red-dragon-2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Rise of the Red Dragon 2 — HD-2D WebGPU/WebGL Vampire Survivors-like built in the Lumina engine style",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "vite": "^7.3.1"
+  }
+}

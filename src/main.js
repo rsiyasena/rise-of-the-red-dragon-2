@@ -1,0 +1,416 @@
+import './ui/style.css';
+import * as THREE from 'three/webgpu';
+import { Engine } from './engine/core/Engine.js';
+import { CameraRig } from './engine/core/CameraRig.js';
+import { Input } from './engine/core/Input.js';
+import { PostFX } from './engine/render/PostFX.js';
+import { TextureLibrary } from './engine/pixel/TextureLibrary.js';
+import { LightingSystem } from './engine/lighting/LightingSystem.js';
+import { SpriteBank, SpriteActor } from './engine/sprite/Sprite3D.js';
+import { DioramaWorld } from './engine/world/DioramaWorld.js';
+import { CombatFX } from './engine/fx/CombatFX.js';
+import { AudioSystem } from './engine/audio/AudioSystem.js';
+import { SPRITE_KEYS, HEROES } from './game/data.js';
+import { GameSim } from './game/GameSim.js';
+import { GameUI } from './ui/UI.js';
+
+async function boot() {
+  const viewport = document.getElementById('viewport');
+  const engine = new Engine(viewport);
+  await engine.init();
+
+  const input = new Input(window);
+  const cameraRig = new CameraRig(engine.camera, { fov: 28, pitch: 35, distance: 29 });
+  const textures = new TextureLibrary();
+  const lighting = new LightingSystem(engine);
+  const world = new DioramaWorld(engine.scene, textures, lighting);
+  const postFX = new PostFX(engine.renderer, engine.scene, engine.camera);
+  const fx = new CombatFX(engine.scene, lighting);
+  const audio = new AudioSystem();
+
+  const spriteBank = new SpriteBank();
+  await spriteBank.preload(SPRITE_KEYS);
+
+  const sim = new GameSim(0, (x, z, r) => world.resolvePosition(x, z, r));
+
+  // Visual actors managed by the main scene orchestrator
+  let playerActor = null;
+  const enemyActors = new Map();
+  let mode = 'title'; // 'title' | 'playing'
+  let dofEnabled = true;
+  let stormFlash = 0;
+  let hurtPulse = 0;
+  const _proj = new THREE.Vector3();
+
+  function syncPlayerActor() {
+    if (playerActor) {
+      engine.scene.remove(playerActor);
+      playerActor.dispose();
+    }
+    playerActor = new SpriteActor(spriteBank, sim.player.hero.id, { height: 2.55, castShadow: true });
+    playerActor.position.set(sim.player.x, 0, sim.player.z);
+    engine.scene.add(playerActor);
+  }
+
+  function clearEnemyActors() {
+    for (const a of enemyActors.values()) {
+      engine.scene.remove(a);
+      a.dispose();
+    }
+    enemyActors.clear();
+  }
+
+  function startRun(heroIdx) {
+    audio.startMusic();
+    audio.setMusicDuck(false);
+    audio.setBossIntensity(false);
+    clearEnemyActors();
+    fx.clear();
+    ui.clearDmgNumbers();
+
+    sim.reset(heroIdx);
+    syncPlayerActor();
+    world.setBossArena(null);
+    cameraRig.setBossFraming(false);
+    cameraRig.setTargetPosition(sim.player.x, 0, sim.player.z);
+    cameraRig.snap();
+
+    mode = 'playing';
+    ui.showScreen('game');
+    ui.setPauseVisible(false);
+    ui.hideLevelModal();
+  }
+
+  const ui = new GameUI({
+    onClick: () => { audio.unlock(); audio.play('ui_click', { vol: 0.7 }); },
+    onStartGame: (heroIdx) => startRun(heroIdx),
+    onToggleMute: () => audio.toggleMute(),
+    onTogglePause: () => {
+      if (mode !== 'playing' || sim.over || sim.player.choosing) return;
+      sim.paused = !sim.paused;
+      ui.setPauseVisible(sim.paused);
+      audio.setMusicDuck(sim.paused);
+    },
+    onToggleDof: () => {
+      dofEnabled = !dofEnabled;
+      return dofEnabled;
+    },
+    onChooseUpgrade: (idx) => {
+      sim.chooseUpgrade(idx);
+      if (!sim.player.choosing) {
+        ui.hideLevelModal();
+        audio.setMusicDuck(false);
+      }
+    },
+    onJumpBoss: (kind) => {
+      if (mode !== 'playing') return;
+      sim.paused = false;
+      ui.setPauseVisible(false);
+      audio.setMusicDuck(false);
+      sim.jumpToBoss(kind);
+    },
+    onQuitToTitle: () => {
+      mode = 'title';
+      sim.paused = false;
+      clearEnemyActors();
+      fx.clear();
+      world.setBossArena(null);
+      if (playerActor) { engine.scene.remove(playerActor); playerActor.dispose(); playerActor = null; }
+      ui.showScreen('title');
+      audio.setMusicDuck(true);
+    },
+  });
+
+  ui.setBackendBadge(engine.backendName, engine.isWebGPU);
+  ui.showScreen('title');
+
+  // Floating touch joystick support for mobile / touchscreens
+  const stickEl = document.getElementById('touch-stick');
+  const knobEl = document.getElementById('touch-knob');
+  let touchId = null, stickOx = 0, stickOy = 0;
+  viewport.addEventListener('touchstart', (e) => {
+    if (mode !== 'playing' || sim.paused || sim.player.choosing) return;
+    const t = e.changedTouches[0];
+    touchId = t.identifier;
+    stickOx = t.clientX;
+    stickOy = t.clientY;
+    stickEl.style.left = `${stickOx}px`;
+    stickEl.style.top = `${stickOy}px`;
+    stickEl.classList.remove('hidden');
+  }, { passive: true });
+  viewport.addEventListener('touchmove', (e) => {
+    if (touchId === null) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier !== touchId) continue;
+      const dx = t.clientX - stickOx;
+      const dy = t.clientY - stickOy;
+      const d = Math.hypot(dx, dy);
+      const maxR = 44;
+      const cl = Math.min(d, maxR);
+      const nx = d > 6 ? (dx / d) * (cl / maxR) : 0;
+      const ny = d > 6 ? (dy / d) * (cl / maxR) : 0;
+      knobEl.style.transform = `translate(${nx * 28}px, ${ny * 28}px)`;
+      input.touchVec.x = nx;
+      input.touchVec.y = ny;
+    }
+  }, { passive: true });
+  const endTouch = () => {
+    touchId = null;
+    input.touchVec.x = 0;
+    input.touchVec.y = 0;
+    knobEl.style.transform = 'translate(0, 0)';
+    stickEl.classList.add('hidden');
+  };
+  viewport.addEventListener('touchend', endTouch, { passive: true });
+  viewport.addEventListener('touchcancel', endTouch, { passive: true });
+
+  function projectToScreen(wx, wy, wz) {
+    _proj.set(wx, wy, wz).project(engine.camera);
+    return {
+      x: (_proj.x * 0.5 + 0.5) * engine.width,
+      y: (-_proj.y * 0.5 + 0.5) * engine.height,
+      visible: _proj.z < 1,
+    };
+  }
+
+  function handleSimEvents(events) {
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'sfx':
+          audio.play(ev.name, { vol: ev.vol ?? 0.8, throttleMs: ev.throttleMs ?? 55, rate: ev.rate ?? 1.0 });
+          break;
+        case 'banner':
+          ui.showBanner(ev.txt, ev.boss);
+          break;
+        case 'slash':
+          fx.spawnSlash(ev.x, ev.z, ev.ang, ev.r, ev.arc, ev.color, ev.dur);
+          break;
+        case 'ring':
+          fx.spawnRing(ev.x, ev.z, ev.maxR, ev.color, ev.duration);
+          break;
+        case 'lightning':
+          fx.spawnLightning(ev.x, ev.z);
+          break;
+        case 'levelPillar':
+          fx.spawnLevelPillar(ev.x, ev.z);
+          break;
+        case 'burst':
+          fx.burst(ev.x, ev.y, ev.z, ev.color, ev.count, ev.speed);
+          break;
+        case 'vfxLight':
+          lighting.flashVfxLight(ev.x, ev.y, ev.z, ev.color, ev.intensity, ev.dur);
+          break;
+        case 'shake':
+          cameraRig.shake(ev.intensity, ev.duration);
+          break;
+        case 'stormFlash':
+          stormFlash = Math.max(stormFlash, ev.amount);
+          break;
+        case 'dmgText': {
+          const sp = projectToScreen(ev.x, ev.y, ev.z);
+          if (sp.visible) ui.spawnDmgNumber(sp.x, sp.y, ev.val, ev.crit);
+          break;
+        }
+        case 'levelup':
+          audio.setMusicDuck(true);
+          ui.showLevelModal(ev.opts, ev.level);
+          break;
+        case 'over':
+          audio.setMusicDuck(true);
+          audio.setBossIntensity(false);
+          ui.showOver(ev.won, ev.stats);
+          break;
+      }
+    }
+  }
+
+  // Main Engine Update System
+  engine.addSystem({
+    update(dt, elapsed) {
+      ui.setFps(engine.time.fps);
+
+      // Global shortcuts
+      if (input.wasPressed('KeyM')) {
+        const muted = audio.toggleMute();
+        document.getElementById('btn-mute').textContent = muted ? '音 OFF' : '音 ON';
+      }
+
+      if (mode === 'title') {
+        // Scenic live HD-2D diorama camera orbit behind title & captain select!
+        const ang = elapsed * 0.14;
+        cameraRig.yawTarget = Math.sin(ang) * 0.45;
+        cameraRig.distanceTarget = 34;
+        cameraRig.setTargetPosition(Math.sin(ang * 0.7) * 8, 1.2, Math.cos(ang * 0.5) * 6 - 4);
+        cameraRig.update(dt, null);
+        lighting.setMoodTarget(0.25 + Math.sin(elapsed * 0.08) * 0.25);
+        lighting.setFollowPosition(cameraRig.focusPoint.x, 0, cameraRig.focusPoint.z);
+        lighting.update(dt, elapsed);
+        world.update(dt, elapsed, 0);
+        postFX.setEffects({ hurt: 0, stormFlash: 0, time: elapsed, tiltShift: dofEnabled ? 0.85 : 0 });
+        input.endFrame();
+        return;
+      }
+
+      // Playing mode shortcuts
+      if (input.wasPressed('Escape') && !sim.over && !sim.player.choosing) {
+        sim.paused = !sim.paused;
+        ui.setPauseVisible(sim.paused);
+        audio.setMusicDuck(sim.paused);
+      }
+      if (sim.player.choosing) {
+        if (input.wasPressed('Digit1')) { sim.chooseUpgrade(0); if (!sim.player.choosing) { ui.hideLevelModal(); audio.setMusicDuck(false); } }
+        else if (input.wasPressed('Digit2')) { sim.chooseUpgrade(1); if (!sim.player.choosing) { ui.hideLevelModal(); audio.setMusicDuck(false); } }
+        else if (input.wasPressed('Digit3')) { sim.chooseUpgrade(2); if (!sim.player.choosing) { ui.hideLevelModal(); audio.setMusicDuck(false); } }
+      }
+
+      // Compute camera-relative movement on XZ ground plane
+      const mv = input.getMoveVector();
+      const basis = cameraRig.getMoveBasis();
+      const worldMoveX = mv.x * basis.rightX + mv.y * basis.downX;
+      const worldMoveZ = mv.x * basis.rightZ + mv.y * basis.downZ;
+
+      if ((input.wasPressed('Space') || input.wasPressed('ShiftLeft') || input.wasPressed('ShiftRight') || input.pollGamepadDash()) && !sim.paused && !sim.player.choosing) {
+        sim.triggerDash(worldMoveX, worldMoveZ);
+      }
+
+      const simEvents = sim.step(dt, worldMoveX, worldMoveZ);
+      handleSimEvents(simEvents);
+
+      // Update dynamic day/dusk/night/storm lighting mood based on voyage time & boss arena
+      const inBoss = !!sim.bossArena;
+      let targetMood = 0;
+      if (inBoss) targetMood = 3.0;
+      else if (sim.time < 150) targetMood = (sim.time / 150) * 0.45;
+      else if (sim.time < 280) targetMood = 0.45 + ((sim.time - 150) / 130) * 1.05;
+      else targetMood = 1.5 + Math.min(0.6, ((sim.time - 280) / 140) * 0.6);
+
+      lighting.setMoodTarget(targetMood);
+      lighting.setFollowPosition(sim.player.x, 0, sim.player.z);
+      lighting.update(dt, elapsed);
+
+      world.setBossArena(sim.bossArena);
+      world.update(dt, elapsed, inBoss ? 1.0 : Math.max(0, (targetMood - 1.5) * 0.5));
+      cameraRig.setBossFraming(inBoss);
+      audio.setBossIntensity(inBoss || (sim.miniBoss && !sim.miniBoss.dead));
+
+      // Update Player HD-2D Sprite
+      const p = sim.player;
+      if (playerActor) {
+        playerActor.position.set(p.x, 0, p.z);
+        playerActor.setDirectionFromVector(p.dirX, p.dirZ);
+        const flash = p.hurtFx > 0 ? Math.min(1, p.hurtFx * 4.0) : (p.dashT > 0 ? 0.55 : 0);
+        const flashHex = p.hurtFx > 0 ? 0xff4242 : 0x6ef6ff;
+        playerActor.updateVisual(dt, {
+          moving: p.moving,
+          speed: p.dashT > 0 ? 2.0 : 1.15,
+          flash,
+          flashHex,
+          aura: p.dashT > 0 ? 0.9 : 0,
+          auraHex: 0x48f2ff,
+          cameraYaw: cameraRig.yaw,
+        });
+      }
+
+      // Sync Enemy HD-2D Sprites
+      const liveIds = new Set();
+      for (const e of sim.enemies) {
+        if (e.dead) continue;
+        liveIds.add(e.id);
+        let act = enemyActors.get(e.id);
+        if (!act) {
+          act = new SpriteActor(spriteBank, e.spriteKey, {
+            height: e.def.h,
+            castShadow: true,
+            blobScale: e.boss ? 0.62 : 0.52,
+          });
+          engine.scene.add(act);
+          enemyActors.set(e.id, act);
+        }
+        if (act.key !== e.spriteKey) act.setSheet(e.spriteKey);
+        act.position.set(e.x, 0, e.z);
+        act.setDirectionFromVector(e.dirX, e.dirZ);
+
+        let hopOffset = 0;
+        if (e.def.hop) hopOffset = Math.max(0, Math.sin(e.hopT)) * 0.55;
+        else if (e.def.drift) hopOffset = 0.28 + Math.sin(elapsed * 3.5 + e.seed) * 0.18;
+
+        const isCharging = e.windT > 0 || e.castT > 0;
+        const aura = e.phase2 ? 0.85 : (isCharging ? 0.8 : (e.miniBoss ? 0.42 : (e.def.elite ? 0.35 : 0)));
+        const auraHex = e.phase2 ? 0xc055ff : (isCharging ? 0xff3042 : (e.miniBoss ? 0xffbb44 : 0x4effa6));
+
+        act.updateVisual(dt, {
+          moving: !e.castT && !e.windT && !e.chanT,
+          speed: e.dashT > 0 ? 1.8 : 0.95,
+          flash: e.flash > 0 ? Math.min(1, e.flash * 9) : 0,
+          flashHex: 0xffffff,
+          aura,
+          auraHex,
+          hopOffset,
+          cameraYaw: cameraRig.yaw,
+        });
+      }
+      for (const [id, act] of enemyActors) {
+        if (!liveIds.has(id)) {
+          engine.scene.remove(act);
+          act.dispose();
+          enemyActors.delete(id);
+        }
+      }
+
+      fx.sync(sim, dt, elapsed);
+
+      cameraRig.setTargetPosition(p.x, 0, p.z, p.vx * 0.14, p.vz * 0.14);
+      cameraRig.update(dt, input);
+
+      // PostFX hurt vignette + low-HP heartbeat + lightning flash
+      stormFlash = Math.max(0, stormFlash - dt * 2.2);
+      const lowHp = p.hp / p.maxhp < 0.35 ? (0.28 + Math.sin(elapsed * 7.5) * 0.14) : 0;
+      hurtPulse = Math.max(lowHp, p.hurtFx * 3.2);
+      postFX.setEffects({
+        hurt: hurtPulse,
+        stormFlash,
+        time: elapsed,
+        tiltShift: dofEnabled ? 0.82 : 0.0,
+      });
+
+      ui.updateHud(sim, dt);
+      input.endFrame();
+    },
+  });
+
+  engine.setRenderFn(() => postFX.render());
+  engine.start();
+
+  // Expose live debug & playtest inspection hook
+  window.__rrd2 = {
+    engine,
+    sim,
+    world,
+    cameraRig,
+    postFX,
+    audio,
+    startRun,
+    jumpToBoss: (k) => sim.jumpToBoss(k),
+    getStatus: () => ({
+      backend: engine.backendName,
+      isWebGPU: engine.isWebGPU,
+      fps: engine.time.fps,
+      mode,
+      time: Math.round(sim.time * 10) / 10,
+      kills: sim.kills,
+      level: sim.player.level,
+      hp: Math.round(sim.player.hp),
+      maxhp: Math.round(sim.player.maxhp),
+      enemies: sim.enemies.length,
+      bossHp: sim.boss && !sim.boss.dead ? Math.round((sim.boss.hp / sim.boss.maxhp) * 100) : null,
+      miniBossHp: sim.miniBoss && !sim.miniBoss.dead ? Math.round((sim.miniBoss.hp / sim.miniBoss.maxhp) * 100) : null,
+      over: sim.over,
+      won: sim.won,
+    }),
+  };
+}
+
+boot().catch((err) => {
+  console.error('[RRD2] Boot error:', err);
+  document.body.innerHTML = `<div style="color:#f8dc94;padding:40px;font-family:serif;"><h2>Rise of the Red Dragon II failed to initialize</h2><pre>${err?.stack || err}</pre></div>`;
+});
