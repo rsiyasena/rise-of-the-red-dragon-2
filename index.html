@@ -6,18 +6,20 @@
   <title>Rise of the Red Dragon II — HD-2D Survivors</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=Ma+Shan+Zheng&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=Ma+Shan+Zheng&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" />
 </head>
 <body>
   <div id="viewport"></div>
   <div id="dmg-layer"></div>
+  <!-- Floating Megabonk-style mini health bar right under hero's feet -->
+  <div id="hero-world-hp" class="hero-world-hp hidden"><div id="hero-world-hp-fill"></div></div>
 
-  <!-- Top-right status strip -->
+  <!-- Compact system strip (Title/Select top-right; tucked cleanly under minimap in-game) -->
   <div id="sys-strip">
     <span id="badge-gpu" class="sys-chip">WebGPU</span>
     <span id="badge-fps" class="sys-chip">60 FPS</span>
     <button id="btn-mute" class="sys-btn" title="Toggle Audio (M)">音 ON</button>
-    <button id="btn-pause" class="sys-btn hidden" title="Pause (Esc)">休 PAUSE</button>
+    <button id="btn-pause" class="sys-btn hidden" title="Pause (Esc)">休</button>
   </div>
 
   <!-- TITLE SCREEN -->
@@ -62,18 +64,52 @@
     </div>
   </section>
 
-  <!-- IN-GAME HUD -->
+  <!-- IN-GAME MEGABONK-INSPIRED HD-2D HUD -->
   <div id="hud" class="hidden">
-    <div class="hud-top">
-      <div class="xp-bar-wrap">
-        <div id="xp-fill" class="xp-fill"></div>
-        <span id="xp-label" class="xp-label">Lv. 1</span>
+    <!-- Edge-to-edge bright cyan-jade XP bar pinned cleanly at very top -->
+    <div class="xp-bar-top">
+      <div id="xp-fill" class="xp-fill"></div>
+    </div>
+
+    <!-- TOP-LEFT CLUSTER: stats strip + stacked Dash/HP bars + 2-row Arts/Boons + Objective box -->
+    <div class="mb-top-left">
+      <div class="mb-stat-strip">
+        <span class="mb-stat"><span class="mb-ico clock">時</span><span id="hud-time">00:00</span></span>
+        <span class="mb-stat"><span class="mb-ico pearl">珠</span><span id="hud-pearls">0</span></span>
+        <span class="mb-stat"><span class="mb-ico skull">斬</span><span id="hud-kills">0</span></span>
       </div>
-      <div class="hud-stats-row">
-        <div class="stat-pill"><span class="ch">時</span><span id="hud-time">00:00</span></div>
-        <div class="stat-pill"><span class="ch">斬</span><span id="hud-kills">0</span></div>
-        <div class="stat-pill"><span class="ch">珠</span><span id="hud-pearls">0</span></div>
+
+      <div class="mb-bars-wrap">
+        <div class="mb-portrait-mini">
+          <img id="hud-portrait" alt="Hero" />
+        </div>
+        <div class="mb-bars-col">
+          <div class="mb-bar dash-bar">
+            <div id="hud-dash-fill" class="mb-bar-fill cyan"></div>
+            <span id="hud-dash-txt" class="mb-bar-txt">DASH READY</span>
+          </div>
+          <div class="mb-bar hp-bar">
+            <div id="hud-hp-fill" class="mb-bar-fill crimson"></div>
+            <span id="hud-hp-txt" class="mb-bar-txt">65 / 65</span>
+          </div>
+        </div>
       </div>
+
+      <div class="mb-build-stack">
+        <div id="hud-weapons-row" class="mb-icon-row"></div>
+        <div id="hud-passives-row" class="mb-icon-row"></div>
+      </div>
+
+      <div id="hud-objective" class="mb-objective">
+        <span id="obj-check" class="obj-box"></span>
+        <span id="obj-text">Survive to Commander Guo</span>
+      </div>
+    </div>
+
+    <!-- TOP-CENTER CLUSTER: big bold Boss Countdown timer + Active Boss Bar -->
+    <div class="mb-top-center">
+      <div id="hud-countdown" class="mb-countdown">04:00</div>
+      <div id="hud-countdown-sub" class="mb-countdown-sub">UNTIL COMMANDER GUO</div>
       <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
         <div class="boss-head">
           <span id="boss-name">BLACK FANG</span>
@@ -83,27 +119,23 @@
       </div>
     </div>
 
+    <!-- TOP-RIGHT CLUSTER: Bold LVL X + Circular Compass Minimap -->
+    <div class="mb-top-right">
+      <div class="mb-lvl-row">
+        <span id="hud-hero-tag" class="mb-hero-tag">李威</span>
+        <span id="xp-label" class="mb-lvl-text">LVL 1</span>
+      </div>
+      <div class="minimap-shell">
+        <canvas id="minimap" width="148" height="148"></canvas>
+      </div>
+    </div>
+
+    <!-- NARRATIVE / BOSS ARRIVAL BANNER -->
     <div id="banner" class="banner hidden"></div>
 
-    <div class="hud-bottom">
-      <div class="hero-plaque">
-        <div class="portrait-frame">
-          <img id="hud-portrait" alt="Hero" />
-        </div>
-        <div class="hero-meters">
-          <div class="hero-name-row">
-            <span id="hud-hero-name">Li Wei</span>
-            <span id="hud-hp-txt" class="hp-num">65 / 65</span>
-          </div>
-          <div class="hp-track"><div id="hud-hp-fill" class="hp-fill"></div></div>
-          <div class="dash-row">
-            <span class="dash-lbl">SEA DASH [SPACE]</span>
-            <div class="dash-track"><div id="hud-dash-fill" class="dash-fill"></div></div>
-          </div>
-        </div>
-      </div>
-
-      <div id="hud-build" class="hud-build"></div>
+    <!-- BOTTOM-CENTER RELIC & BOON TRAY (Megabonk-style centered dock) -->
+    <div class="mb-bottom-dock">
+      <div id="hud-bottom-tray" class="mb-tray"></div>
     </div>
   </div>
 
@@ -142,8 +174,8 @@
       <ul class="how-list">
         <li><strong>Movement (WASD / Arrows / Gamepad):</strong> Directional weapons strike cleanly along your movement direction.</li>
         <li><strong>Sea Dash (Space / Shift):</strong> Swift evasive burst with brief invulnerability to dodge Qing volleys and Black Fang’s Hyper-Beam.</li>
-        <li><strong>Spirit Pearls:</strong> Defeated foes drop luminous pearls. Level up to master 8 Coastal Arts &amp; 8 Pirate Boons.</li>
-        <li><strong>Boss Trials:</strong> Survive to <strong>4:00</strong> to face Imperial Commander Guo, and <strong>7:00</strong> to confront Black Fang inside his Typhoon Arena.</li>
+        <li><strong>Compass Radar:</strong> Track nearby hordes, Sea Serpent elites, pearls, and boss directions in the top-right compass minimap.</li>
+        <li><strong>Boss Trials:</strong> Survive the countdown to <strong>4:00</strong> for Imperial Commander Guo and <strong>7:00</strong> for Black Fang’s Typhoon Arena.</li>
         <li><strong>Camera (Q / E / Scroll):</strong> Tilt the HD-2D diorama angle or zoom freely at any time.</li>
       </ul>
       <button id="btn-how-close" class="plaque primary">Understood</button>

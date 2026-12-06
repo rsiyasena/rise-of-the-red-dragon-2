@@ -373,7 +373,9 @@ async function boot() {
         tiltShift: dofEnabled ? 0.82 : 0.0,
       });
 
-      ui.updateHud(sim, dt);
+      ui.updateHud(sim, dt, cameraRig.yaw);
+      const feet = projectToScreen(p.x, 0.02, p.z);
+      ui.updateWorldHpBar(feet.x, feet.y, feet.visible && !sim.over, p.hp / Math.max(1, p.maxhp));
       input.endFrame();
     },
   });
