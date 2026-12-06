@@ -149,7 +149,7 @@ export class GameUI {
     const el = $('banner');
     el.textContent = txt;
     el.className = `banner${isBoss ? ' boss' : ''}`;
-    this._bannerTimer = isBoss ? 4.8 : 3.4;
+    this._bannerTimer = isBoss ? 2.6 : 2.4;
   }
 
   showLevelModal(opts, level) {
@@ -183,10 +183,10 @@ export class GameUI {
 
   showOver(won, stats) {
     $('over-seal').textContent = won ? '勝' : '沉';
-    $('over-title').textContent = won ? 'The Red Dragon Rises' : 'Davy Jones Claims You';
+    $('over-title').textContent = won ? 'The Red Dragon Rises' : 'Swallowed by the Dragon’s Tide';
     $('over-sub').textContent = won
       ? 'Black Fang has been cast into the abyss — the South China Sea bows to the Red Dragon!'
-      : 'The tide swallowed your ship. Rise again and master stronger coastal arts.';
+      : 'The South China Sea claims another captain. Rise again and master stronger coastal arts.';
     $('over-stats').innerHTML = `
       <div class="over-stat"><div class="k">CAPTAIN</div><div class="v">${stats.hero}</div></div>
       <div class="over-stat"><div class="k">VOYAGE TIME</div><div class="v">${fmtTime(stats.time)}</div></div>
@@ -254,14 +254,12 @@ export class GameUI {
       cdEl.textContent = sim.boss.phase2 ? 'PEARL AWAKENED' : 'TYPHOON DUEL';
       cdEl.className = 'mb-countdown boss';
       cdSub.textContent = 'CAST DOWN BLACK FANG';
-      objWrap.className = 'mb-objective boss-live';
-      objTxt.textContent = sim.boss.phase2 ? 'Slay Awakened Black Fang' : 'Defeat Black Fang';
+      objWrap.classList.add('hidden');
     } else if (sim.miniBoss && !sim.miniBoss.dead) {
       cdEl.textContent = 'IMPERIAL DUEL';
       cdEl.className = 'mb-countdown boss';
       cdSub.textContent = 'COMMANDER GUO ENGAGED';
-      objWrap.className = 'mb-objective boss-live';
-      objTxt.textContent = 'Defeat Commander Guo';
+      objWrap.classList.add('hidden');
     } else if (!sim.miniBossSpawned && sim.time < BAL.miniBossAt) {
       const rem = BAL.miniBossAt - sim.time;
       cdEl.textContent = fmtCountdown(rem);
@@ -294,28 +292,22 @@ export class GameUI {
       bWrap.classList.add('hidden');
     }
 
-    // 2-row Megabonk build icons (top-left) + bottom-center medallion dock
+    // Single crisp bottom-center Megabonk Medallion Dock (no duplicate top-left build list!)
     const bKey = p.weapons.map((w) => w.id + w.lvl).join(',') + '|' + p.passives.map((q) => q.id + q.lvl).join(',');
     if (bKey !== this._buildKey) {
       this._buildKey = bKey;
-      const wRow = $('hud-weapons-row');
-      const pRow = $('hud-passives-row');
       const tray = $('hud-bottom-tray');
-      wRow.innerHTML = '';
-      pRow.innerHTML = '';
       tray.innerHTML = '';
 
       for (const w of p.weapons) {
         const d = WEAPONS[w.id];
         const tip = `${d.name} (Lv.${w.lvl}) — ${d.desc}`;
-        wRow.insertAdjacentHTML('beforeend', `<div class="mb-slot weapon" data-tip="${tip}">${iconImgHtml(w.id, 'slot-ico', d.name)}<span class="mb-slot-lvl">LVL ${w.lvl}</span></div>`);
-        tray.insertAdjacentHTML('beforeend', `<div class="mb-medallion weapon" data-tip="${tip}">${iconImgHtml(w.id, 'med-ico', d.name)}<span class="mb-med-stack">×${w.lvl}</span></div>`);
+        tray.insertAdjacentHTML('beforeend', `<div class="mb-medallion weapon" data-tip="${tip}">${iconImgHtml(w.id, 'med-ico', d.name)}<span class="mb-med-stack">Lv${w.lvl}</span></div>`);
       }
       for (const ps of p.passives) {
         const d = PASSIVES[ps.id];
         const tip = `${d.name} (Lv.${ps.lvl}) — ${d.desc}`;
-        pRow.insertAdjacentHTML('beforeend', `<div class="mb-slot passive" data-tip="${tip}">${iconImgHtml(ps.id, 'slot-ico', d.name)}<span class="mb-slot-lvl">LVL ${ps.lvl}</span></div>`);
-        tray.insertAdjacentHTML('beforeend', `<div class="mb-medallion passive" data-tip="${tip}">${iconImgHtml(ps.id, 'med-ico', d.name)}<span class="mb-med-stack">×${ps.lvl}</span></div>`);
+        tray.insertAdjacentHTML('beforeend', `<div class="mb-medallion passive" data-tip="${tip}">${iconImgHtml(ps.id, 'med-ico', d.name)}<span class="mb-med-stack">Lv${ps.lvl}</span></div>`);
       }
     }
 
@@ -370,10 +362,10 @@ export class GameUI {
       return [cx + dx * cosY - dz * sinY, cy + dx * sinY + dz * cosY];
     };
 
-    // Island shoreline circle (world origin 0,0 radius 42)
+    // Island shoreline circle (world origin 0,0 radius 36)
     const [ix, iy] = toMap(0, 0);
     ctx.beginPath();
-    ctx.arc(ix, iy, 42 * scale, 0, Math.PI * 2);
+    ctx.arc(ix, iy, 36 * scale, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(48, 39, 30, 0.72)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(72, 200, 190, 0.45)';

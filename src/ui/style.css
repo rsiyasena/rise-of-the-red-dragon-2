@@ -66,14 +66,13 @@ html, body {
 
 .hidden { display: none !important; }
 
-/* System Strip — top-right on Title/Select, tucked neatly below Minimap in-game */
+/* System Strip — top-right on Title/Select; tucked unobtrusively at bottom-right in-game! */
 #sys-strip {
   position: fixed; top: 14px; right: 14px; z-index: 60;
   display: flex; align-items: center; gap: 6px;
-  transition: top 0.2s ease;
 }
 body.in-game #sys-strip {
-  top: 204px; right: 14px;
+  top: auto; bottom: 14px; right: 14px;
 }
 .sys-chip, .sys-btn {
   background: var(--lacquer);
@@ -388,20 +387,21 @@ body.in-game #sys-strip {
 }
 #minimap { display: block; width: 148px; height: 148px; }
 
-/* Banner */
+/* Banner — compact & raised neatly under boss bar so it never occludes combat! */
 .banner {
-  position: absolute; top: 118px; left: 50%; transform: translateX(-50%);
-  max-width: min(640px, calc(100% - 430px));
-  padding: 8px 24px;
-  background: linear-gradient(90deg, transparent, rgba(20, 9, 14, 0.94) 15%, rgba(20, 9, 14, 0.94) 85%, transparent);
+  position: absolute; top: 96px; left: 50%; transform: translateX(-50%);
+  max-width: min(560px, calc(100% - 420px));
+  padding: 6px 20px;
+  background: linear-gradient(90deg, transparent, rgba(20, 9, 14, 0.92) 15%, rgba(20, 9, 14, 0.92) 85%, transparent);
   border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold);
-  font-family: var(--font-display); font-size: clamp(12px, 1.4vw, 15px); font-weight: 700; letter-spacing: 0.08em;
+  font-family: var(--font-display); font-size: clamp(11px, 1.2vw, 13px); font-weight: 700; letter-spacing: 0.08em;
   color: var(--gold-bright); text-align: center;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
 }
 .banner.boss {
-  font-size: clamp(13px, 1.6vw, 17px); color: #ffcf72; border-color: var(--crimson-bright);
-  box-shadow: 0 0 36px rgba(196, 36, 52, 0.45);
+  top: 102px;
+  font-size: clamp(12px, 1.35vw, 15px); color: #ffcf72; border-color: var(--crimson-bright);
+  box-shadow: 0 0 28px rgba(196, 36, 52, 0.42);
 }
 
 /* 5. Bottom-Center Megabonk Relic / Boon Medallion Dock */
@@ -525,6 +525,5 @@ body.in-game #sys-strip {
 @media (max-width: 720px) {
   .lv-grid { grid-template-columns: 1fr; }
   .minimap-shell, #minimap { width: 112px; height: 112px; }
-  body.in-game #sys-strip { top: 168px; }
   .mb-bars-col { width: 136px; }
 }

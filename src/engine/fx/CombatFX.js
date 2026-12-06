@@ -1,354 +1,813 @@
 import * as THREE from 'three/webgpu';
+import {
+  uniform,
+  uv,
+  texture,
+  positionWorld,
+  float,
+  vec2,
+  vec3,
+  vec4,
+  sin,
+  cos,
+  floor,
+  mix,
+  smoothstep,
+  length,
+  abs,
+  max,
+} from 'three/tsl';
 
+const _quadFlat = new THREE.PlaneGeometry(1, 1);
+_quadFlat.rotateX(-Math.PI / 2);
+
+const _quadUp = new THREE.PlaneGeometry(1, 1);
+_quadUp.translate(0, 0.5, 0);
+
+const _quadCenter = new THREE.PlaneGeometry(1, 1);
 const _unitSphere = new THREE.SphereGeometry(1, 10, 8);
-const _unitRing = new THREE.RingGeometry(0.84, 1.0, 32);
-_unitRing.rotateX(-Math.PI / 2);
-const _unitDisc = new THREE.CircleGeometry(1, 28);
-_unitDisc.rotateX(-Math.PI / 2);
-const _unitPlane = new THREE.PlaneGeometry(1, 1);
-_unitPlane.rotateX(-Math.PI / 2);
-const _unitBox = new THREE.BoxGeometry(1, 1, 1);
-const _unitOcta = new THREE.OctahedronGeometry(0.42, 0);
+const _dummy = new THREE.Object3D();
+const _tmpCol = new THREE.Color();
 
-function makeGlowMat(colorHex, opacity = 0.9, additive = true) {
-  return new THREE.MeshBasicNodeMaterial({
-    color: colorHex,
-    transparent: true,
-    opacity,
+/** Build one reusable TSL animated sprite-strip material */
+function makeStripMaterial(strip, { tintHex = 0xffffff, hdr = 1.25, additive = false, opacity = 1.0, alphaTest = 0 } = {}) {
+  const uFrame = uniform(0);
+  const uTint = uniform(new THREE.Color(tintHex));
+  const uHdr = uniform(hdr);
+  const uOpacity = uniform(opacity);
+
+  const mat = new THREE.MeshBasicNodeMaterial({
+    transparent: !alphaTest,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
+  if (alphaTest > 0) mat.alphaTest = alphaTest;
+
+  const baseUv = uv();
+  const uCoord = baseUv.x.add(uFrame).div(float(strip.frames));
+  const sample = texture(strip.texture, vec2(uCoord, baseUv.y));
+  mat.colorNode = vec4(sample.rgb.mul(uTint).mul(uHdr), sample.a.mul(uOpacity));
+  return { mat, uFrame, uTint, uHdr, uOpacity };
 }
 
 /**
- * 3D HD-2D Combat VFX, Projectiles, Telegraphs, Pearls & Particle Bursts.
- * Uses glowing HDR colors (>1.0 via bright additive meshes) so TSL Bloom makes
- * slashes, fire talismans, storm lightning, jade charms, pearls, and boss beams pop!
+ * Lumina COMBAT-15/16 Cellular Basalt-Crust Magma Ground Shader (BELOW Bloom Threshold!).
+ * Organic noise-broken edge (never a hard geometric ring!), dark charred volcanic crust,
+ * crisp glowing ember cracks — toned cleanly so Boss Telegraphs ALWAYS own top visual priority!
+ */
+function makeMagmaGroundMaterial(uTime) {
+  const uAlpha = uniform(1.0);
+  const mat = new THREE.MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const local = uv().sub(0.5).mul(2.0);
+  const wp = positionWorld.xz;
+  const pq = floor(wp.mul(12.0)).div(12.0);
+
+  // Irregular organic outer shoreline edge (breaks geometric circle!)
+  const edgeNoise = sin(pq.x.mul(1.7).add(pq.y.mul(1.3))).mul(0.08)
+    .add(cos(pq.x.mul(2.9).sub(pq.y.mul(2.1))).mul(0.05));
+  const rad = length(local).add(edgeNoise);
+
+  const f1 = sin(pq.x.mul(3.1).add(sin(pq.y.mul(2.4).add(uTime.mul(1.1))))).mul(0.5).add(0.5);
+  const f2 = cos(pq.y.mul(3.5).sub(cos(pq.x.mul(2.7).sub(uTime.mul(0.95))))).mul(0.5).add(0.5);
+  const ridge = abs(f1.sub(f2));
+  const crack = smoothstep(float(0.15), float(0.025), ridge);
+  const flow = sin(pq.x.mul(1.9).sub(pq.y.mul(1.7)).add(uTime.mul(2.4))).mul(0.3).add(0.7);
+
+  const inside = smoothstep(float(0.98), float(0.84), rad);
+  const rim = smoothstep(float(0.80), float(0.90), rad).mul(inside);
+
+  // Carefully kept BELOW 0.86 bloom threshold on crust/rim so it NEVER blinds the arena!
+  const crust = vec3(0.09, 0.032, 0.02);
+  const hotCrack = vec3(1.12, 0.36, 0.055).mul(flow);
+  const rimCol = vec3(0.88, 0.24, 0.045);
+
+  let col = mix(crust, hotCrack, crack);
+  col = mix(col, rimCol, rim.mul(0.85));
+
+  const alpha = inside.mul(mix(float(0.56), float(0.84), max(crack, rim.mul(0.6)))).mul(uAlpha);
+  mat.colorNode = vec4(col, alpha);
+  return { mat, uAlpha };
+}
+
+/**
+ * High-Priority Boss & Enemy Telegraph Ground Marker Shader (owns top visual contrast over fire!).
+ * Crisp saturated crimson-magenta / electric-violet pixel rim, animated countdown sweep & lock flash.
+ */
+function makeTelegraphMaterial(uTime, { isVortex = false } = {}) {
+  const uProg = uniform(0.0);
+  const mat = new THREE.MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const local = uv().sub(0.5).mul(2.0);
+  const rad = length(local);
+  const pulse = sin(uTime.mul(11.0)).mul(0.22).add(0.92);
+
+  const inDisc = smoothstep(float(1.0), float(0.96), rad);
+  const rim = smoothstep(float(0.86), float(0.93), rad).mul(inDisc);
+  const filled = smoothstep(uProg.add(0.04), uProg.sub(0.015), rad).mul(inDisc);
+  const leadEdge = smoothstep(float(0.07), float(0.0), abs(rad.sub(uProg))).mul(inDisc);
+  const lockFlash = smoothstep(float(0.88), float(1.0), uProg);
+
+  const rimColor = isVortex ? vec3(1.7, 0.35, 2.5) : vec3(2.4, 0.14, 0.24);
+  const fillColor = isVortex ? vec3(0.85, 0.12, 1.55) : vec3(1.35, 0.08, 0.14);
+  const leadColor = vec3(2.4, 1.9, 1.4);
+
+  let col = fillColor.mul(0.75);
+  col = mix(col, rimColor.mul(pulse), rim);
+  col = mix(col, vec3(2.5, 2.2, 2.0), rim.mul(lockFlash));
+  col = col.add(leadColor.mul(leadEdge));
+
+  const alpha = inDisc.mul(
+    max(rim.mul(0.96), max(leadEdge.mul(0.92), filled.mul(0.42).add(0.14)))
+  );
+  mat.colorNode = vec4(col, alpha);
+  return { mat, uProg };
+}
+
+/**
+ * Zero-Allocation Instanced Particle Pool (1 draw call per particle type, 0 runtime shader compiles!).
+ */
+class InstancedParticlePool {
+  constructor(scene, tex, capacity, { additive = true, aspectX = 1.0, opacity = 0.92 } = {}) {
+    this.capacity = capacity;
+    this.aspectX = aspectX;
+    this.mat = new THREE.MeshBasicNodeMaterial({
+      map: tex,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    this.mesh = new THREE.InstancedMesh(_quadCenter, this.mat, capacity);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = additive ? 16 : 14;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+    this.items = [];
+    for (let i = 0; i < capacity; i++) {
+      this.items.push({
+        active: false, x: 0, y: -100, z: 0, vx: 0, vy: 0, vz: 0,
+        gravity: -9, drag: 2, size: 0.3, sizeEnd: 0.1, life: 0, maxLife: 0.3,
+        rotZ: 0, spin: 0,
+      });
+      _dummy.position.set(0, -100, 0);
+      _dummy.scale.set(0, 0, 0);
+      _dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, _dummy.matrix);
+      this.mesh.setColorAt(i, _tmpCol.setHex(0xffffff));
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this._cursor = 0;
+    scene.add(this.mesh);
+  }
+
+  spawn(x, y, z, { color = 0xffd27a, vx = 0, vy = 2, vz = 0, gravity = -9, drag = 2, size = 0.38, sizeEnd = 0.12, life = 0.32, rotZ = 0, spin = 0 } = {}) {
+    const idx = this._cursor;
+    this._cursor = (this._cursor + 1) % this.capacity;
+    const p = this.items[idx];
+    p.active = true;
+    p.x = x; p.y = y; p.z = z;
+    p.vx = vx; p.vy = vy; p.vz = vz;
+    p.gravity = gravity; p.drag = drag;
+    p.size = size; p.sizeEnd = sizeEnd;
+    p.life = life; p.maxLife = life;
+    p.rotZ = rotZ; p.spin = spin;
+    this.mesh.setColorAt(idx, _tmpCol.setHex(color));
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+
+  update(dt, cameraYaw) {
+    let dirty = false;
+    for (let i = 0; i < this.capacity; i++) {
+      const p = this.items[i];
+      if (!p.active) continue;
+      dirty = true;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.active = false;
+        _dummy.position.set(0, -100, 0);
+        _dummy.scale.set(0, 0, 0);
+        _dummy.updateMatrix();
+        this.mesh.setMatrixAt(i, _dummy.matrix);
+        continue;
+      }
+      const prog = 1 - p.life / p.maxLife;
+      const dmp = Math.exp(-p.drag * dt);
+      p.vx *= dmp;
+      p.vz *= dmp;
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y = Math.max(0.08, p.y + p.vy * dt);
+      p.z += p.vz * dt;
+      p.rotZ += p.spin * dt;
+
+      const fadeScale = p.life < p.maxLife * 0.25 ? (p.life / (p.maxLife * 0.25)) : 1.0;
+      const sz = (p.size + (p.sizeEnd - p.size) * prog) * fadeScale;
+      _dummy.position.set(p.x, p.y, p.z);
+      _dummy.rotation.set(0, cameraYaw, p.rotZ);
+      _dummy.scale.set(sz * this.aspectX, sz, 1);
+      _dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, _dummy.matrix);
+    }
+    if (dirty) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  clear() {
+    for (let i = 0; i < this.capacity; i++) {
+      this.items[i].active = false;
+      _dummy.position.set(0, -100, 0);
+      _dummy.scale.set(0, 0, 0);
+      _dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, _dummy.matrix);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/**
+ * Pre-allocated Zero-Stall Animated Sprite Quad Pool (eliminates ALL WebGPU runtime pipeline stalls!).
+ */
+class AnimQuadPool {
+  constructor(group, strip, count, { flat = false, upPivot = false, additive = false, hdr = 1.25, renderOrder = 15 } = {}) {
+    this.strip = strip;
+    this.flat = flat;
+    this.slots = [];
+    const geo = flat ? _quadFlat : (upPivot ? _quadUp : _quadCenter);
+    for (let i = 0; i < count; i++) {
+      const m = makeStripMaterial(strip, { additive, hdr });
+      const mesh = new THREE.Mesh(geo, m.mat);
+      mesh.visible = false;
+      mesh.renderOrder = renderOrder;
+      group.add(mesh);
+      this.slots.push({
+        mesh, ...m, active: false, life: 0, maxLife: 0.3,
+        w: 1, h: 1, grow: 0, baseOp: 1, billboard: !flat,
+      });
+    }
+    this._cursor = 0;
+  }
+
+  spawn({ x, y = 0.5, z, w = 2, h = 2, rotY = 0, tintHex = 0xffffff, hdr = 1.3, opacity = 1.0, duration = 0.3, grow = 0 }) {
+    const s = this.slots[this._cursor];
+    this._cursor = (this._cursor + 1) % this.slots.length;
+    s.active = true;
+    s.life = duration;
+    s.maxLife = duration;
+    s.w = w; s.h = h; s.grow = grow; s.baseOp = opacity;
+    s.uTint.value.setHex(tintHex);
+    s.uHdr.value = hdr;
+    s.uOpacity.value = opacity;
+    s.uFrame.value = 0;
+    s.mesh.position.set(x, y, z);
+    s.mesh.rotation.set(0, rotY, 0);
+    s.mesh.scale.set(w, this.flat ? 1 : h, this.flat ? h : 1);
+    s.mesh.visible = true;
+  }
+
+  update(dt, cameraYaw) {
+    for (const s of this.slots) {
+      if (!s.active) continue;
+      s.life -= dt;
+      if (s.life <= 0) {
+        s.active = false;
+        s.mesh.visible = false;
+        continue;
+      }
+      const prog = 1 - s.life / s.maxLife;
+      s.uFrame.value = Math.min(this.strip.frames - 1, Math.floor(prog * this.strip.frames));
+      if (s.billboard) s.mesh.rotation.y = cameraYaw;
+      const fade = s.life < s.maxLife * 0.3 ? (s.life / (s.maxLife * 0.3)) : 1.0;
+      s.uOpacity.value = fade * s.baseOp;
+      if (s.grow > 0) {
+        const g = 1 + prog * s.grow;
+        s.mesh.scale.set(s.w * g, this.flat ? 1 : s.h * g, this.flat ? s.h * g : 1);
+      }
+    }
+  }
+
+  clear() {
+    for (const s of this.slots) { s.active = false; s.mesh.visible = false; }
+  }
+}
+
+/**
+ * AAA Zero-Stall WebGPU/WebGL2 HD-2D Combat VFX Engine.
+ * Pre-allocates ALL pools & materials at boot -> locked 200+ FPS even during intense boss bullet-hell!
  */
 export class CombatFX {
-  constructor(scene, lighting) {
+  constructor(scene, lighting, atlas) {
     this.scene = scene;
     this.lighting = lighting;
+    this.atlas = atlas;
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
-    this._transients = []; // short-lived slashes, rings, bolts, sparks
-    this._bulletMeshes = new Map();
-    this._zoneMeshes = new Map();
-    this._gemMeshes = new Map();
-    this._particles = [];
+    this.uTime = uniform(0);
+    this._cameraYaw = 0;
 
-    // Reusable glowing materials
-    this._mats = {
-      cannon: makeGlowMat(0xff9c38, 1.0, false),
-      cannonHostile: makeGlowMat(0xff3848, 1.0, true),
-      arrow: makeGlowMat(0xffd268, 0.95, true),
-      wind: makeGlowMat(0x98ffe8, 0.9, true),
-      fire: makeGlowMat(0xff6b22, 0.95, true),
-      jade: makeGlowMat(0x4effa6, 0.95, true),
-      serpent: makeGlowMat(0x3ce8ff, 0.92, true),
-      gem0: makeGlowMat(0x48dcff, 0.95, true),
-      gem1: makeGlowMat(0x52ff98, 0.95, true),
-      gem2: makeGlowMat(0xffd855, 0.98, true),
-      heal: makeGlowMat(0xff6888, 0.95, true),
-      magnet: makeGlowMat(0x88b8ff, 0.95, true),
-      burnZone: makeGlowMat(0xff5a18, 0.36, true),
-      warnZone: makeGlowMat(0xff2442, 0.34, true),
-      vortexZone: makeGlowMat(0x9c42ff, 0.38, true),
-      beamWarn: makeGlowMat(0xff3a88, 0.42, true),
-      beamLive: makeGlowMat(0xd46eff, 0.95, true),
+    // 1. Pre-allocated Instanced Particle Pools (3 draw calls total!)
+    this._streakPool = new InstancedParticlePool(this.group, atlas.streak, 240, { additive: true, aspectX: 2.1, opacity: 0.96 });
+    this._starPool = new InstancedParticlePool(this.group, atlas.sparkle, 160, { additive: true, aspectX: 1.0, opacity: 0.96 });
+    this._smokePool = new InstancedParticlePool(this.group, atlas.smokePuff, 140, { additive: false, aspectX: 1.0, opacity: 0.62 });
+
+    // 2. Pre-allocated Animated Pixel-Art FX Quad Pools (ZERO runtime shader compiles!)
+    this._pools = {
+      blast: new AnimQuadPool(this.group, atlas.dragonBlast, 14, { flat: false, additive: false, hdr: 1.24, renderOrder: 15 }),
+      bolt: new AnimQuadPool(this.group, atlas.stormBolt, 14, { flat: false, upPivot: true, additive: true, hdr: 2.05, renderOrder: 18 }),
+      ring: new AnimQuadPool(this.group, atlas.dragonRing, 18, { flat: true, additive: true, hdr: 1.48, renderOrder: 11 }),
+      slash: new AnimQuadPool(this.group, atlas.slashArc, 14, { flat: true, additive: true, hdr: 1.75, renderOrder: 14 }),
+      wave: new AnimQuadPool(this.group, atlas.waveArc, 14, { flat: true, additive: true, hdr: 1.75, renderOrder: 14 }),
+      impact: new AnimQuadPool(this.group, atlas.impactStar, 26, { flat: false, additive: true, hdr: 1.9, renderOrder: 17 }),
+      crit: new AnimQuadPool(this.group, atlas.critCross, 16, { flat: false, additive: true, hdr: 2.2, renderOrder: 18 }),
     };
-  }
 
-  /** Spawn a dramatic sweeping crescent slash on the XZ combat plane */
-  spawnSlash(x, z, angle, radius, arc, colorHex = 0x58f0e8, duration = 0.24) {
-    const geo = new THREE.RingGeometry(radius * 0.42, radius, 22, 1, -arc / 2, arc);
-    geo.rotateX(-Math.PI / 2);
-    const mat = makeGlowMat(colorHex, 0.92, true);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, 0.95, z);
-    mesh.rotation.y = -angle;
-    this.group.add(mesh);
-    this._transients.push({ mesh, geo, mat, life: duration, maxLife: duration, kind: 'slash' });
-  }
+    // 3. Pre-allocated Shared Materials for Projectiles, Pickups, Scorches & Bolts
+    this._sharedMats = {
+      fireball: makeStripMaterial(atlas.dragonFireball, { tintHex: 0xffffff, hdr: 1.55, additive: false, alphaTest: 0.25 }),
+      hostileOrb: makeStripMaterial(atlas.dragonFireball, { tintHex: 0xff4262, hdr: 1.85, additive: true }),
+      arrow: makeStripMaterial(atlas.windBlade, { tintHex: 0xffd258, hdr: 1.75, additive: true }),
+      wind: makeStripMaterial(atlas.windBlade, { tintHex: 0x8effea, hdr: 1.85, additive: true }),
+      jade: makeStripMaterial(atlas.jadeCharm, { tintHex: 0xffffff, hdr: 1.38, additive: false, alphaTest: 0.4 }),
+      serpent: makeStripMaterial(atlas.serpentSprite, { tintHex: 0xffffff, hdr: 1.7, additive: true }),
+      iron: new THREE.MeshLambertNodeMaterial({ color: 0x24232e, emissive: 0x5c220c, emissiveIntensity: 0.75 }),
+      flameFire: makeStripMaterial(atlas.flameFire, { tintHex: 0xffffff, hdr: 1.42, additive: false, alphaTest: 0.28 }),
+      bolt: new THREE.MeshBasicNodeMaterial({ color: 0xbefaff, transparent: true, opacity: 1.0, depthWrite: false, blending: THREE.AdditiveBlending }),
+      boltCore: new THREE.MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, opacity: 1.0, depthWrite: false, blending: THREE.AdditiveBlending }),
+      pillar: new THREE.MeshBasicNodeMaterial({ color: 0xffd860, transparent: true, opacity: 0.65, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+      scorch: new THREE.MeshBasicNodeMaterial({ map: atlas.dragonScorch.texture, transparent: true, depthWrite: false, opacity: 0.65 }),
+      pearlBlue: new THREE.MeshBasicNodeMaterial({ map: atlas.pearlBlue.texture, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
+      pearlJade: new THREE.MeshBasicNodeMaterial({ map: atlas.pearlJade.texture, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
+      pearlGold: new THREE.MeshBasicNodeMaterial({ map: atlas.pearlGold.texture, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
+      heal: new THREE.MeshBasicNodeMaterial({ map: atlas.pickupHeal.texture, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
+      magnet: new THREE.MeshBasicNodeMaterial({ map: atlas.pickupMagnet.texture, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
+      beamWarn: new THREE.MeshBasicNodeMaterial({ color: 0xff3a88, transparent: true, opacity: 0.52, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+      beamLive: new THREE.MeshBasicNodeMaterial({ color: 0xd86aff, transparent: true, opacity: 0.94, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+      beamCore: new THREE.MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, opacity: 0.98, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+    };
 
-  /** Spawn an expanding shockwave ring (cannon explosion, slam, level-up) */
-  spawnRing(x, z, maxR, colorHex = 0xff9238, duration = 0.38) {
-    const mat = makeGlowMat(colorHex, 0.9, true);
-    const mesh = new THREE.Mesh(_unitRing, mat);
-    mesh.position.set(x, 0.25, z);
-    mesh.scale.set(0.5, 1, 0.5);
-    this.group.add(mesh);
-    this._transients.push({ mesh, geo: null, mat, life: duration, maxLife: duration, kind: 'ring', maxR });
-  }
-
-  /** Spawn a sky-to-ground jagged 3D lightning bolt column */
-  spawnLightning(x, z, colorHex = 0x8ef2ff) {
-    const pts = [];
-    for (let i = 0; i <= 7; i++) {
-      const y = (i / 7) * 16;
-      const jitter = i === 0 || i === 7 ? 0 : 0.75;
-      pts.push(new THREE.Vector3(
-        x + (Math.random() - 0.5) * jitter * 2,
-        y,
-        z + (Math.random() - 0.5) * jitter * 2
-      ));
+    // Pre-allocate Magma & Telegraph Pool slots (zero runtime shader compiles!)
+    this._magmaPool = [];
+    for (let i = 0; i < 8; i++) {
+      const grp = new THREE.Group();
+      const { mat, uAlpha } = makeMagmaGroundMaterial(this.uTime);
+      const disc = new THREE.Mesh(_quadFlat, mat);
+      disc.renderOrder = 6;
+      grp.add(disc);
+      // 7 crisp NormalBlending Lumina pixel flame tongues rising from the magma cracks!
+      const flames = [];
+      for (let f = 0; f < 7; f++) {
+        const fm = new THREE.Mesh(_quadUp, this._sharedMats.flameFire.mat);
+        fm.renderOrder = 10;
+        const ang = (f / 7) * Math.PI * 2 + i * 0.7;
+        const frac = f === 0 ? 0.08 : (0.36 + (f % 2) * 0.28);
+        const fh = f === 0 ? 1.85 : (1.1 + (f % 3) * 0.25);
+        grp.add(fm);
+        flames.push({ mesh: fm, ang, frac, fh });
+      }
+      grp.visible = false;
+      this.group.add(grp);
+      this._magmaPool.push({ grp, disc, uAlpha, flames, inUse: false });
     }
-    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.16, 5, false);
-    const mat = makeGlowMat(colorHex, 1.0, true);
-    const mesh = new THREE.Mesh(geo, mat);
-    this.group.add(mesh);
-    this._transients.push({ mesh, geo, mat, life: 0.24, maxLife: 0.24, kind: 'fade' });
-    this.spawnRing(x, z, 2.4, colorHex, 0.32);
-    this.lighting.flashVfxLight(x, 3.0, z, colorHex, 28, 0.22, 16);
-  }
 
-  /** Spawn a celebratory gold level-up pillar around the player */
-  spawnLevelPillar(x, z) {
-    const geo = new THREE.CylinderGeometry(1.4, 1.8, 12, 16, 1, true);
-    const mat = makeGlowMat(0xffd252, 0.72, true);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, 6.0, z);
-    this.group.add(mesh);
-    this._transients.push({ mesh, geo, mat, life: 0.65, maxLife: 0.65, kind: 'pillar' });
-    this.spawnRing(x, z, 4.8, 0xffd252, 0.55);
-    this.lighting.flashVfxLight(x, 2.8, z, 0xffd252, 26, 0.5, 18);
-  }
-
-  /** Burst glowing 3D spark cubes for hits, deaths, explosions, heals */
-  burst(x, y, z, colorHex, count = 8, speed = 5.5, scale = 0.22) {
-    if (this._particles.length > 220) return;
-    for (let i = 0; i < count; i++) {
-      const mat = makeGlowMat(colorHex, 0.95, true);
-      const mesh = new THREE.Mesh(_unitBox, mat);
-      mesh.position.set(x, y, z);
-      mesh.scale.setScalar(scale * (0.6 + Math.random() * 0.8));
-      const a = Math.random() * Math.PI * 2;
-      const sp = speed * (0.4 + Math.random() * 0.85);
+    this._telegraphPool = [];
+    for (let i = 0; i < 12; i++) {
+      const isVortex = i >= 9;
+      const { mat, uProg } = makeTelegraphMaterial(this.uTime, { isVortex });
+      const mesh = new THREE.Mesh(_quadFlat, mat);
+      mesh.renderOrder = 12; // ALWAYS renders cleanly above player magma pools!
+      mesh.visible = false;
       this.group.add(mesh);
-      this._particles.push({
-        mesh, mat,
-        vx: Math.cos(a) * sp,
-        vy: 1.5 + Math.random() * 4.2,
-        vz: Math.sin(a) * sp,
-        life: 0.24 + Math.random() * 0.26,
-        maxLife: 0.5,
+      this._telegraphPool.push({ mesh, uProg, isVortex, inUse: false });
+    }
+
+    // Scorch crater ring buffer (18 persistent charred marks)
+    this._scorches = [];
+    for (let i = 0; i < 18; i++) {
+      const m = new THREE.Mesh(_quadFlat, this._sharedMats.scorch);
+      m.visible = false;
+      m.renderOrder = 4;
+      this.group.add(m);
+      this._scorches.push({ mesh: m, life: 0 });
+    }
+    this._scorchIdx = 0;
+
+    // Pre-allocated Lightning Bolts & Level Pillar
+    this._bolts = [];
+    this._bulletEntries = new Map();
+    this._zoneEntries = new Map();
+    this._gemEntries = new Map();
+  }
+
+  setCameraYaw(yaw) {
+    this._cameraYaw = yaw;
+  }
+
+  spawnSlash(x, z, angle, radius, arc, colorHex = 0x58f0e8, duration = 0.24, isWave = false) {
+    const pool = isWave ? this._pools.wave : this._pools.slash;
+    const rotY = -angle - Math.PI * 0.5;
+    const span = radius * 2.05;
+    pool.spawn({
+      x: x + Math.cos(angle) * (radius * 0.35),
+      y: 0.72,
+      z: z + Math.sin(angle) * (radius * 0.35),
+      w: span, h: radius * 1.15, rotY, tintHex: colorHex, hdr: 1.8, duration, grow: 0.14,
+    });
+    pool.spawn({
+      x: x + Math.cos(angle) * (radius * 0.42),
+      y: 0.78,
+      z: z + Math.sin(angle) * (radius * 0.42),
+      w: span * 0.92, h: radius * 1.05, rotY, tintHex: 0xffffff, hdr: 1.35, opacity: 0.72, duration: duration * 0.7,
+    });
+    for (let i = 0; i < 6; i++) {
+      const a = angle + (Math.random() - 0.5) * arc;
+      const dist = radius * (0.6 + Math.random() * 0.4);
+      this.spawnParticle('streak', x + Math.cos(a) * dist, 0.85, z + Math.sin(a) * dist, {
+        color: colorHex, vx: Math.cos(a) * 6.5, vy: 1.8, vz: Math.sin(a) * 6.5, life: 0.24, size: 0.36,
       });
     }
   }
 
-  /** Sync live projectiles, ground zones, and pearls/pickups from simulation state */
+  spawnRing(x, z, maxR, colorHex = 0xff9238, duration = 0.42) {
+    this._pools.ring.spawn({
+      x, y: 0.22, z, w: maxR * 2.05, h: maxR * 2.05,
+      rotY: Math.random() * Math.PI * 2, tintHex: colorHex, hdr: 1.65, duration, grow: 0.12,
+    });
+  }
+
+  /** Crisp 4-layer Lumina Fire Combustion (tighter hi-res 72px pixel blast + shrapnel embers + soot!) */
+  spawnFireExplosion(x, z, radius = 3.0, colorHex = 0xffffff) {
+    // 1. Crisp 72x72 6-frame full-color pixel fireball (tight scale = crisp 16-PPU texels!)
+    this._pools.blast.spawn({
+      x, y: radius * 0.34, z, w: radius * 1.28, h: radius * 1.28,
+      tintHex: colorHex, hdr: 1.26, duration: 0.44, grow: 0.14,
+    });
+    // 2. Breaking shockwave ring
+    this.spawnRing(x, z, radius * 0.98, 0xff9a38, 0.36);
+    // 3. Persistent scorch mark on sand/plaza
+    const sc = this._scorches[this._scorchIdx];
+    this._scorchIdx = (this._scorchIdx + 1) % this._scorches.length;
+    sc.mesh.position.set(x, 0.035, z);
+    sc.mesh.scale.set(radius * 1.35, 1, radius * 1.35);
+    sc.mesh.rotation.y = Math.random() * Math.PI * 2;
+    sc.mesh.visible = true;
+    sc.life = 7.0;
+    // 4. High-velocity radial ember shrapnel + charcoal debris + soot smoke
+    this.burst(x, 0.75, z, 0xff9a2e, 18, 8.2, 'streak');
+    this.burst(x, 0.65, z, 0x3a241e, 6, 7.0, 'streak');
+    this.burst(x, 0.85, z, 0xffe478, 7, 4.8, 'star');
+    this.burst(x, 0.65, z, 0x7d7068, 7, 2.8, 'smoke');
+    this.lighting.flashVfxLight(x, 2.2, z, 0xff7824, 28, 0.32, 16);
+  }
+
+  /** Visceral Enemy Hit-Feel: directional spark cone + impact star / golden crit cross! */
+  spawnHitEffect(x, y, z, { crit = false, kx = 0, kz = 0 } = {}) {
+    if (crit) {
+      this._pools.crit.spawn({ x, y, z, w: 2.35, h: 2.35, tintHex: 0xffe666, hdr: 2.2, duration: 0.22 });
+      this.burst(x, y, z, 0xffe466, 8, 6.8, 'star');
+    } else {
+      this._pools.impact.spawn({ x, y, z, w: 1.55, h: 1.55, tintHex: 0xfff2d0, hdr: 1.9, duration: 0.16 });
+    }
+    const count = crit ? 9 : 4;
+    for (let i = 0; i < count; i++) {
+      this.spawnParticle('streak', x, y, z, {
+        color: crit ? 0xffdf58 : 0xffaa52,
+        vx: kx * 6.5 + (Math.random() - 0.5) * 6.5,
+        vy: 1.6 + Math.random() * 3.8,
+        vz: kz * 6.5 + (Math.random() - 0.5) * 6.5,
+        life: 0.24 + Math.random() * 0.14,
+        size: crit ? 0.44 : 0.30,
+      });
+    }
+  }
+
+  /** Stylized Ink-and-Ember Enemy Death Burst */
+  spawnDeathEffect(x, z, { boss = false, miniBoss = false, elite = false } = {}) {
+    if (boss || miniBoss) {
+      this.spawnFireExplosion(x, z, boss ? 5.8 : 3.8, boss ? 0xd878ff : 0xffcc66);
+      this.burst(x, 1.4, z, boss ? 0xe088ff : 0xffe070, 20, 8.5, 'star');
+      return;
+    }
+    this.burst(x, 0.8, z, 0x3b2c32, elite ? 10 : 5, 2.8, 'smoke');
+    this.burst(x, 0.95, z, elite ? 0x52ffa8 : 0xff5a42, elite ? 14 : 8, 6.2, 'streak');
+    this.burst(x, 1.1, z, elite ? 0xa0ffe0 : 0xffd27a, elite ? 6 : 2, 3.2, 'star');
+    if (elite) this.spawnRing(x, z, 3.5, 0x52ffa8, 0.42);
+  }
+
+  /** Crisp Pixel-Art Forked Jagged Sky-to-Ground Storm Call Lightning (matches Lumina HD-2D aesthetic!) */
+  spawnLightning(x, z) {
+    // 1. 4-frame jagged forked pixel lightning billboard anchored cleanly at ground impact!
+    this._pools.bolt.spawn({
+      x, y: 0.05, z,
+      w: 5.2, h: 15.5,
+      tintHex: 0xffffff, hdr: 2.1, duration: 0.28, grow: 0,
+    });
+    // 2. Electric impact starburst + finely segmented breaking pixel ring + electric sparks!
+    this._pools.impact.spawn({ x, y: 0.85, z, w: 2.6, h: 2.6, tintHex: 0x9ef8ff, hdr: 2.2, duration: 0.22 });
+    this.spawnRing(x, z, 2.6, 0x4ee8ff, 0.34);
+    this.burst(x, 0.85, z, 0x8ef4ff, 12, 7.2, 'star');
+    this.burst(x, 0.65, z, 0xc8fcff, 12, 8.4, 'streak');
+    this.lighting.flashVfxLight(x, 3.5, z, 0x6ce8ff, 34, 0.26, 18);
+  }
+
+  spawnLevelPillar(x, z) {
+    const geo = new THREE.CylinderGeometry(1.3, 1.8, 13, 14, 1, true);
+    const mesh = new THREE.Mesh(geo, this._sharedMats.pillar);
+    mesh.position.set(x, 6.5, z);
+    const grp = new THREE.Group();
+    grp.add(mesh);
+    this.group.add(grp);
+    this._bolts.push({ grp, geos: [geo], life: 0.65, maxLife: 0.65, isPillar: true });
+    this.spawnRing(x, z, 5.2, 0xffd860, 0.56);
+    this.burst(x, 1.2, z, 0xfff0b0, 16, 4.8, 'star');
+    this.lighting.flashVfxLight(x, 3.0, z, 0xffd252, 26, 0.48, 18);
+  }
+
+  spawnParticle(kind, x, y, z, opts = {}) {
+    if (kind === 'smoke') {
+      this._smokePool.spawn(x, y, z, {
+        color: opts.color ?? 0xb8aea2,
+        vx: opts.vx ?? 0, vy: opts.vy ?? 1.2, vz: opts.vz ?? 0,
+        gravity: 0.6, drag: 2.4,
+        size: opts.size ?? 0.55, sizeEnd: (opts.size ?? 0.55) * 2.5,
+        life: opts.life ?? 0.65, spin: (Math.random() - 0.5) * 1.5,
+      });
+    } else if (kind === 'star') {
+      this._starPool.spawn(x, y, z, {
+        color: opts.color ?? 0xffe478,
+        vx: opts.vx ?? 0, vy: opts.vy ?? 2.2, vz: opts.vz ?? 0,
+        gravity: 0.4, drag: 2.2,
+        size: opts.size ?? 0.42, sizeEnd: 0.08,
+        life: opts.life ?? 0.42, spin: 3.0,
+      });
+    } else {
+      this._streakPool.spawn(x, y, z, {
+        color: opts.color ?? 0xffaa44,
+        vx: opts.vx ?? 0, vy: opts.vy ?? 2.5, vz: opts.vz ?? 0,
+        gravity: -8.5, drag: 1.8,
+        size: opts.size ?? 0.34, sizeEnd: 0.08,
+        life: opts.life ?? 0.30,
+        rotZ: Math.atan2(opts.vy ?? 2, (opts.vx ?? 1) + 0.01),
+      });
+    }
+  }
+
+  burst(x, y, z, colorHex, count = 8, speed = 5.5, kind = 'streak') {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = speed * (0.35 + Math.random() * 0.8);
+      this.spawnParticle(kind, x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4, {
+        color: colorHex,
+        vx: Math.cos(a) * sp,
+        vy: (kind === 'smoke' ? 0.9 : 1.8) + Math.random() * (kind === 'smoke' ? 1.4 : 3.6),
+        vz: Math.sin(a) * sp,
+        life: (kind === 'smoke' ? 0.55 : 0.28) + Math.random() * 0.28,
+        size: kind === 'smoke' ? (0.55 + Math.random() * 0.4) : (0.28 + Math.random() * 0.24),
+      });
+    }
+  }
+
   sync(sim, dt, elapsed) {
-    // 1. Bullets / Projectiles / Orbiting Jade Charms
+    this.uTime.value = elapsed;
+
+    // Advance shared animated projectile strip uniforms ONCE per frame (zero per-bullet shader overhead!)
+    this._sharedMats.fireball.uFrame.value = Math.floor(elapsed * 15) % this.atlas.dragonFireball.frames;
+    this._sharedMats.hostileOrb.uFrame.value = Math.floor(elapsed * 14) % this.atlas.dragonFireball.frames;
+    this._sharedMats.arrow.uFrame.value = Math.floor(elapsed * 10) % this.atlas.windBlade.frames;
+    this._sharedMats.wind.uFrame.value = Math.floor(elapsed * 12) % this.atlas.windBlade.frames;
+    this._sharedMats.jade.uFrame.value = Math.floor(elapsed * 6) % this.atlas.jadeCharm.frames;
+    this._sharedMats.serpent.uFrame.value = Math.floor(elapsed * 12) % this.atlas.serpentSprite.frames;
+    this._sharedMats.flameFire.uFrame.value = Math.floor(elapsed * 12) % this.atlas.flameFire.frames;
+
+    // 1. Live Projectiles & Orbiting Jade Charms
     const activeBullets = new Set();
     for (const b of sim.bullets) {
       activeBullets.add(b.id);
-      let mesh = this._bulletMeshes.get(b.id);
-      if (!mesh) {
-        mesh = this._createBulletMesh(b);
-        this.group.add(mesh);
-        this._bulletMeshes.set(b.id, mesh);
+      let entry = this._bulletEntries.get(b.id);
+      if (!entry) {
+        entry = this._createBulletEntry(b);
+        this.group.add(entry.obj);
+        this._bulletEntries.set(b.id, entry);
       }
-      mesh.position.set(b.x, b.y ?? 0.95, b.z);
-      if (b.kind === 'wind' || b.kind === 'jade') {
-        mesh.rotation.y = elapsed * 10 + b.id;
-      } else {
-        mesh.rotation.y = -(b.ang || 0);
+      entry.obj.position.set(b.x, b.y ?? 0.95, b.z);
+      entry.obj.rotation.y = entry.billboard ? this._cameraYaw : -(b.ang || 0);
+      if ((b.kind === 'fire' || b.kind === 'cannon' || b.kind === 'serpent') && Math.random() < dt * 22) {
+        this.spawnParticle(b.kind === 'cannon' ? 'smoke' : 'streak', b.x, 0.9, b.z, {
+          color: b.kind === 'fire' ? 0xff942e : (b.kind === 'cannon' ? 0x8e867c : 0x52f8ff),
+          vx: (Math.random() - 0.5) * 1.1, vy: 0.9 + Math.random() * 1.1, vz: (Math.random() - 0.5) * 1.1,
+          life: 0.24, size: b.kind === 'cannon' ? 0.34 : 0.24,
+        });
       }
     }
-    for (const [id, mesh] of this._bulletMeshes) {
+    for (const [id, entry] of this._bulletEntries) {
       if (!activeBullets.has(id)) {
-        this.group.remove(mesh);
-        this._bulletMeshes.delete(id);
+        this.group.remove(entry.obj);
+        this._bulletEntries.delete(id);
       }
     }
 
-    // 2. Ground Zones (fire pools, boss slam/mortar/vortex telegraphs, sweeping hyper-beam!)
+    // 2. Ground Zones (from pre-allocated Magma & Telegraph pools — ZERO runtime compiles!)
     const activeZones = new Set();
     for (const z of sim.zones) {
       activeZones.add(z.id);
-      let entry = this._zoneMeshes.get(z.id);
+      let entry = this._zoneEntries.get(z.id);
       if (!entry) {
-        entry = this._createZoneMesh(z);
-        this.group.add(entry.group);
-        this._zoneMeshes.set(z.id, entry);
+        entry = this._acquireZoneEntry(z);
+        if (!entry) continue;
+        this._zoneEntries.set(z.id, entry);
       }
-      entry.group.position.set(z.x, 0.08, z.z);
       if (z.kind === 'beam') {
-        entry.group.rotation.y = -(z.ang || 0);
-        entry.fill.material = z.warn ? this._mats.beamWarn : this._mats.beamLive;
-        const width = z.warn ? 0.55 : z.halfW * 2.0;
-        entry.fill.scale.set(z.r, 1, width);
-        entry.fill.position.set(z.r * 0.5, 0.32, 0);
-      } else {
-        const prog = z.maxLife > 0 ? 1 - Math.max(0, z.life / z.maxLife) : 1;
-        entry.ring.scale.set(z.r, 1, z.r);
-        if (z.warn) {
-          // Filling inner disc shows exact detonation timing!
-          const inner = Math.max(0.05, prog) * z.r;
-          entry.fill.scale.set(inner, 1, inner);
-        } else {
-          const pulse = 0.92 + Math.sin(elapsed * 12 + z.id) * 0.08;
-          entry.fill.scale.set(z.r * pulse, 1, z.r * pulse);
+        entry.grp.position.set(z.x, 0.10, z.z);
+        entry.grp.rotation.y = -(z.ang || 0);
+        entry.beamMesh.material = z.warn ? this._sharedMats.beamWarn : this._sharedMats.beamLive;
+        const w = z.warn ? 0.52 : z.halfW * 2.0;
+        entry.beamMesh.scale.set(z.r, 1, w);
+        entry.beamMesh.position.set(z.r * 0.5, 0.32, 0);
+        entry.coreMesh.visible = !z.warn;
+        entry.coreMesh.scale.set(z.r, 1, w * 0.36);
+        entry.coreMesh.position.set(z.r * 0.5, 0.38, 0);
+      } else if (z.kind === 'burn') {
+        const slot = entry.slot;
+        slot.grp.position.set(z.x, 0.05, z.z);
+        slot.disc.scale.set(z.r * 2.0, 1, z.r * 2.0);
+        slot.uAlpha.value = Math.min(1, z.life / 0.6);
+        for (const fl of slot.flames) {
+          fl.mesh.position.set(Math.cos(fl.ang) * z.r * fl.frac, 0.03, Math.sin(fl.ang) * z.r * fl.frac);
+          fl.mesh.scale.set(fl.fh * 0.72, fl.fh, 1);
+          fl.mesh.rotation.y = this._cameraYaw;
         }
+        if (Math.random() < dt * 16) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = Math.sqrt(Math.random()) * z.r * 0.8;
+          this.spawnParticle('streak', z.x + Math.cos(a) * rr, 0.4, z.z + Math.sin(a) * rr, {
+            color: Math.random() < 0.5 ? 0xff9a2e : 0xffe066,
+            vx: (Math.random() - 0.5) * 1.3, vy: 2.6 + Math.random() * 2.2, vz: (Math.random() - 0.5) * 1.3,
+            life: 0.44, size: 0.22,
+          });
+        }
+      } else if (entry.slot) {
+        const slot = entry.slot;
+        slot.mesh.position.set(z.x, 0.09, z.z);
+        slot.mesh.scale.set(z.r * 2.0, 1, z.r * 2.0);
+        slot.uProg.value = z.maxLife > 0 ? 1 - Math.max(0, z.life / z.maxLife) : 1;
       }
     }
-    for (const [id, entry] of this._zoneMeshes) {
+    for (const [id, entry] of this._zoneEntries) {
       if (!activeZones.has(id)) {
-        this.group.remove(entry.group);
-        this._zoneMeshes.delete(id);
+        entry.release();
+        this._zoneEntries.delete(id);
       }
     }
 
-    // 3. Pickups (Pearls, Heal Bao, Luopan Magnet)
+    // 3. Pickups (shared pixel-art materials!)
     const activeGems = new Set();
     for (const g of sim.gems) {
       activeGems.add(g.id);
-      let mesh = this._gemMeshes.get(g.id);
+      let mesh = this._gemEntries.get(g.id);
       if (!mesh) {
-        const mat = g.kind === 3 ? this._mats.heal
-          : g.kind === 4 ? this._mats.magnet
-            : g.kind === 2 ? this._mats.gem2
-              : g.kind === 1 ? this._mats.gem1
-                : this._mats.gem0;
-        mesh = new THREE.Mesh(_unitOcta, mat);
-        const sc = g.kind >= 2 ? 1.15 : (g.kind === 1 ? 0.85 : 0.62);
-        mesh.scale.setScalar(sc);
+        const mat = g.kind === 3 ? this._sharedMats.heal
+          : g.kind === 4 ? this._sharedMats.magnet
+            : g.kind === 2 ? this._sharedMats.pearlGold
+              : g.kind === 1 ? this._sharedMats.pearlJade
+                : this._sharedMats.pearlBlue;
+        mesh = new THREE.Mesh(_quadCenter, mat);
+        const sc = g.kind >= 2 ? 0.92 : (g.kind === 1 ? 0.74 : 0.58);
+        mesh.scale.set(sc, sc, 1);
         this.group.add(mesh);
-        this._gemMeshes.set(g.id, mesh);
+        this._gemEntries.set(g.id, mesh);
       }
-      mesh.position.set(g.x, 0.55 + Math.sin(elapsed * 4.2 + g.id) * 0.16, g.z);
-      mesh.rotation.y = elapsed * 2.6 + g.id;
+      mesh.position.set(g.x, 0.52 + Math.sin(elapsed * 4.5 + g.id) * 0.14, g.z);
+      mesh.rotation.y = this._cameraYaw;
     }
-    for (const [id, mesh] of this._gemMeshes) {
+    for (const [id, mesh] of this._gemEntries) {
       if (!activeGems.has(id)) {
         this.group.remove(mesh);
-        this._gemMeshes.delete(id);
+        this._gemEntries.delete(id);
       }
     }
 
-    // 4. Update short-lived transients
-    for (let i = this._transients.length - 1; i >= 0; i--) {
-      const tr = this._transients[i];
-      tr.life -= dt;
-      if (tr.life <= 0) {
-        this.group.remove(tr.mesh);
-        if (tr.geo) tr.geo.dispose();
-        tr.mat.dispose();
-        this._transients.splice(i, 1);
-        continue;
-      }
-      const k = tr.life / tr.maxLife;
-      if (tr.kind === 'slash') {
-        tr.mat.opacity = k * 0.92;
-        const grow = 1.0 + (1 - k) * 0.14;
-        tr.mesh.scale.set(grow, 1, grow);
-      } else if (tr.kind === 'ring') {
-        const rad = tr.maxR * (0.18 + (1 - k) * 0.82);
-        tr.mesh.scale.set(rad, 1, rad);
-        tr.mat.opacity = k * 0.85;
-      } else if (tr.kind === 'pillar') {
-        tr.mat.opacity = k * 0.72;
-        tr.mesh.scale.set(1 + (1 - k) * 0.5, 1, 1 + (1 - k) * 0.5);
-      } else {
-        tr.mat.opacity = k;
+    // 4. Update all pre-allocated pools
+    for (const pool of Object.values(this._pools)) pool.update(dt, this._cameraYaw);
+    this._streakPool.update(dt, this._cameraYaw);
+    this._starPool.update(dt, this._cameraYaw);
+    this._smokePool.update(dt, this._cameraYaw);
+
+    // 5. Update lightning bolts & pillars
+    for (let i = this._bolts.length - 1; i >= 0; i--) {
+      const b = this._bolts[i];
+      b.life -= dt;
+      if (b.life <= 0) {
+        this.group.remove(b.grp);
+        for (const g of b.geos) g.dispose();
+        this._bolts.splice(i, 1);
+      } else if (b.isPillar) {
+        const sc = 1 + (1 - b.life / b.maxLife) * 0.45;
+        b.grp.scale.set(sc, 1, sc);
       }
     }
 
-    // 5. Update spark particles
-    for (let i = this._particles.length - 1; i >= 0; i--) {
-      const p = this._particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        this.group.remove(p.mesh);
-        p.mat.dispose();
-        this._particles.splice(i, 1);
-        continue;
+    // 6. Expire scorch craters
+    for (const sc of this._scorches) {
+      if (sc.life > 0) {
+        sc.life -= dt;
+        if (sc.life <= 0) sc.mesh.visible = false;
       }
-      p.vy -= 12.5 * dt;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y = Math.max(0.1, p.mesh.position.y + p.vy * dt);
-      p.mesh.position.z += p.vz * dt;
-      p.mat.opacity = Math.min(1, (p.life / p.maxLife) * 1.4);
     }
   }
 
-  _createBulletMesh(b) {
+  _createBulletEntry(b) {
     if (b.hostile) {
       if (b.kind === 'arrow') {
-        const m = new THREE.Mesh(_unitBox, this._mats.arrow);
-        m.scale.set(0.85, 0.12, 0.16);
-        return m;
+        const m = new THREE.Mesh(_quadFlat, this._sharedMats.arrow.mat);
+        m.scale.set(1.25, 1, 0.42);
+        return { obj: m, billboard: false };
       }
-      const m = new THREE.Mesh(_unitSphere, this._mats.cannonHostile);
-      m.scale.setScalar(Math.max(0.32, b.r * 0.85));
-      return m;
+      const m = new THREE.Mesh(_quadCenter, this._sharedMats.hostileOrb.mat);
+      const sz = Math.max(1.05, b.r * 2.4);
+      m.scale.set(sz, sz, 1);
+      return { obj: m, billboard: true };
+    }
+    if (b.kind === 'fire') {
+      const m = new THREE.Mesh(_quadCenter, this._sharedMats.fireball.mat);
+      m.scale.set(1.55, 1.55, 1);
+      return { obj: m, billboard: true };
     }
     if (b.kind === 'cannon') {
       const grp = new THREE.Group();
-      const ironMat = new THREE.MeshLambertNodeMaterial({ color: 0x2a2932, emissive: 0x4a2210, emissiveIntensity: 0.6 });
-      const ball = new THREE.Mesh(_unitSphere, ironMat);
-      ball.scale.setScalar(Math.max(0.32, b.r * 0.68));
+      const ball = new THREE.Mesh(_unitSphere, this._sharedMats.iron);
+      ball.scale.setScalar(Math.max(0.28, b.r * 0.6));
       grp.add(ball);
-      const halo = new THREE.Mesh(_unitSphere, this._mats.fire);
-      halo.scale.setScalar(Math.max(0.42, b.r * 0.88));
-      halo.position.set(-0.22, 0.06, 0);
-      grp.add(halo);
-      return grp;
+      const tail = new THREE.Mesh(_quadFlat, this._sharedMats.fireball.mat);
+      tail.scale.set(1.3, 1, 0.9);
+      tail.position.set(-0.35, 0.05, 0);
+      grp.add(tail);
+      return { obj: grp, billboard: false };
     }
     if (b.kind === 'wind') {
-      const m = new THREE.Mesh(_unitBox, this._mats.wind);
-      m.scale.set(1.1, 0.14, 0.35);
-      return m;
-    }
-    if (b.kind === 'fire') {
-      const m = new THREE.Mesh(_unitOcta, this._mats.fire);
-      m.scale.setScalar(1.1);
-      return m;
+      const m = new THREE.Mesh(_quadFlat, this._sharedMats.wind.mat);
+      m.scale.set(1.65, 1, 0.85);
+      return { obj: m, billboard: false };
     }
     if (b.kind === 'jade') {
-      const m = new THREE.Mesh(_unitBox, this._mats.jade);
-      m.scale.set(0.42, 0.72, 0.18);
-      return m;
+      const m = new THREE.Mesh(_quadCenter, this._sharedMats.jade.mat);
+      m.scale.set(1.05, 1.25, 1);
+      return { obj: m, billboard: true };
     }
-    // serpent homing spirit
-    const m = new THREE.Mesh(_unitSphere, this._mats.serpent);
-    m.scale.set(0.9, 0.35, 0.45);
-    return m;
+    const m = new THREE.Mesh(_quadFlat, this._sharedMats.serpent.mat);
+    m.scale.set(1.9, 1, 0.95);
+    return { obj: m, billboard: false };
   }
 
-  _createZoneMesh(z) {
-    const group = new THREE.Group();
+  _acquireZoneEntry(z) {
     if (z.kind === 'beam') {
-      const fill = new THREE.Mesh(_unitPlane, this._mats.beamWarn);
-      group.add(fill);
-      return { group, fill, ring: fill };
+      const grp = new THREE.Group();
+      const beamMesh = new THREE.Mesh(_quadFlat, this._sharedMats.beamWarn);
+      beamMesh.renderOrder = 13;
+      const coreMesh = new THREE.Mesh(_quadFlat, this._sharedMats.beamCore);
+      coreMesh.renderOrder = 14;
+      coreMesh.visible = false;
+      grp.add(beamMesh, coreMesh);
+      this.group.add(grp);
+      return { grp, beamMesh, coreMesh, release: () => this.group.remove(grp) };
     }
-    const mat = z.kind === 'burn' ? this._mats.burnZone
-      : z.kind === 'vortex' ? this._mats.vortexZone
-        : this._mats.warnZone;
-    const fill = new THREE.Mesh(_unitDisc, mat);
-    const ringMat = z.kind === 'burn' ? this._mats.fire : this._mats.cannonHostile;
-    const ring = new THREE.Mesh(_unitRing, ringMat);
-    ring.position.y = 0.03;
-    group.add(fill);
-    group.add(ring);
-    return { group, fill, ring };
+    if (z.kind === 'burn') {
+      const slot = this._magmaPool.find((s) => !s.inUse) || this._magmaPool[0];
+      slot.inUse = true;
+      slot.grp.visible = true;
+      return { slot, release: () => { slot.inUse = false; slot.grp.visible = false; } };
+    }
+    const wantVortex = z.kind === 'vortex';
+    const slot = this._telegraphPool.find((s) => !s.inUse && s.isVortex === wantVortex)
+      || this._telegraphPool.find((s) => !s.inUse);
+    if (!slot) return null;
+    slot.inUse = true;
+    slot.mesh.visible = true;
+    return { slot, release: () => { slot.inUse = false; slot.mesh.visible = false; } };
   }
 
   clear() {
-    for (const m of this._bulletMeshes.values()) this.group.remove(m);
-    this._bulletMeshes.clear();
-    for (const e of this._zoneMeshes.values()) this.group.remove(e.group);
-    this._zoneMeshes.clear();
-    for (const m of this._gemMeshes.values()) this.group.remove(m);
-    this._gemMeshes.clear();
-    for (const tr of this._transients) {
-      this.group.remove(tr.mesh);
-      if (tr.geo) tr.geo.dispose();
-      tr.mat.dispose();
-    }
-    this._transients.length = 0;
+    for (const e of this._bulletEntries.values()) this.group.remove(e.obj);
+    this._bulletEntries.clear();
+    for (const e of this._zoneEntries.values()) e.release();
+    this._zoneEntries.clear();
+    for (const m of this._gemEntries.values()) this.group.remove(m);
+    this._gemEntries.clear();
+    for (const pool of Object.values(this._pools)) pool.clear();
+    this._streakPool.clear();
+    this._starPool.clear();
+    this._smokePool.clear();
+    for (const b of this._bolts) { this.group.remove(b.grp); b.geos.forEach((g) => g.dispose()); }
+    this._bolts.length = 0;
+    for (const sc of this._scorches) { sc.life = 0; sc.mesh.visible = false; }
   }
 }

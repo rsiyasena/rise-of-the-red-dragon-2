@@ -272,7 +272,7 @@ export const BAL = {
   bossAt: 420,            // 7:00 — Black Fang Typhoon Arena!
   eliteEvery: 120,        // Sea Serpent elites at 2:00, 5:30
   bossPhase2At: 0.50,
-  arenaR: 28.0,           // Tight dramatic storm wall radius inside the 42u island!
+  arenaR: 23.5,           // Clean unobstructed central storm-altar arena inside the 36u cove!
   arenaDot: 8,
   bossSpawnDist: 14.0,
   bossPowerCd: 4.0,

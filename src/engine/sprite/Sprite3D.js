@@ -119,6 +119,26 @@ export class SpriteActor extends THREE.Group {
     this.blob.scale.set(bw, 1, bw * 0.78);
     this.blob.position.y = 0.04;
     this.add(this.blob);
+
+    // Optional glowing Boss / Elite Ground Foot Aura Ring for unmistakable dark-on-dark readability!
+    this.footRing = null;
+    if (opts.bossRingHex) {
+      const ringGeo = new THREE.RingGeometry(0.76, 1.0, 28);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicNodeMaterial({
+        color: opts.bossRingHex,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      });
+      this.footRing = new THREE.Mesh(ringGeo, ringMat);
+      const rw = this.height * 0.48;
+      this.footRing.scale.set(rw, 1, rw);
+      this.footRing.position.y = 0.06;
+      this.add(this.footRing);
+    }
   }
 
   _buildMaterial(tex) {
@@ -194,8 +214,11 @@ export class SpriteActor extends THREE.Group {
     this.uAura.value = aura;
     this.uAuraColor.value.setHex(auraHex);
 
-    // Cylindrical billboard facing camera yaw + slight vertical breath/hop
+    // Cylindrical billboard facing camera yaw + visceral squash-and-stretch hit recoil!
     this.mesh.rotation.y = cameraYaw;
+    const squashX = 1 + flash * 0.20;
+    const squashY = 1 - flash * 0.14;
+    this.mesh.scale.set(this.height * squashX, this.height * squashY, 1);
     const breathe = moving ? Math.abs(Math.sin(this._animT * Math.PI * 0.5)) * 0.06 : Math.sin(this._animT) * 0.025;
     this.mesh.position.y = hopOffset + breathe;
   }

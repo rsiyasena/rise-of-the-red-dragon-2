@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import {
   uniform,
+  uv,
+  texture,
   positionWorld,
   float,
   vec2,
@@ -16,28 +18,28 @@ import {
   max,
   pow,
   abs,
+  exp,
 } from 'three/tsl';
 import { RNG, clamp } from '../utils/math.js';
 
-/**
- * South China Sea HD-2D 2.5D Diorama Island ("Dragon's Cove").
- * - Playable island radius ~42 units (84x84 world units = spacious Survivors kiting arena!)
- * - Surrounded by infinite TSL animated pixel-art ocean with shore foam & HDR blooming sun/moon glints
- * - Central granite temple plaza, timber pirate pier, moored Red Dragon junk ship,
- *   pagoda shrine, leaning 3D palm trees, glowing Chinese red lanterns, bamboo & coastal rocks
- * - Crisp circle colliders for smooth sliding navigation
- */
 export class DioramaWorld {
-  constructor(scene, textures, lighting) {
+  constructor(scene, textures, lighting, fxAtlas = null) {
     this.scene = scene;
     this.textures = textures;
     this.lighting = lighting;
+    this.fxAtlas = fxAtlas;
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
-    this.islandRadius = 42.0;
+    this.islandRadius = 36.0;
     this.colliders = []; // { x, z, r }
     this.swayNodes = []; // palms / banners / ship bob
+    this._palmGroups = [];
+    this._campfires = [];
+    this._abyssFlames = [];
+    this._foliageQuads = [];
+    this._godRays = [];
+    this._cameraYaw = 0;
     this.uTime = uniform(0);
     this.uStorm = uniform(0);
 
@@ -45,8 +47,14 @@ export class DioramaWorld {
     this._buildTerrain();
     this._buildLandmarks();
     this._buildFoliageAndLanterns();
+    this._buildCampfiresAndCoastalGrass();
+    this._buildGodRays();
     this._buildAtmosphereParticles();
     this._buildBossArenaWall();
+  }
+
+  setCameraYaw(yaw) {
+    this._cameraYaw = yaw;
   }
 
   _buildWater() {
@@ -68,22 +76,22 @@ export class DioramaWorld {
     const ripple = wave1.mul(0.5).add(wave2.mul(0.5));
 
     // Depth color gradient: turquoise shallow reef -> South China emerald -> deep indigo abyss
-    const shallow = smoothstep(float(55.0), float(41.0), dist);
+    const shallow = smoothstep(float(49.0), float(35.0), dist);
     const deepCol = vec3(0.03, 0.08, 0.19);
-    const midCol = vec3(0.05, 0.24, 0.34);
-    const reefCol = vec3(0.11, 0.44, 0.48);
-    let col = mix(deepCol, midCol, smoothstep(float(85.0), float(46.0), dist));
+    const midCol = vec3(0.05, 0.25, 0.36);
+    const reefCol = vec3(0.12, 0.48, 0.52);
+    let col = mix(deepCol, midCol, smoothstep(float(80.0), float(40.0), dist));
     col = mix(col, reefCol, shallow);
 
     // Subtle crest tint
-    col = col.add(vec3(0.05, 0.11, 0.14).mul(smoothstep(0.35, 0.95, ripple)));
+    col = col.add(vec3(0.06, 0.12, 0.16).mul(smoothstep(0.35, 0.95, ripple)));
 
-    // Rolling animated white shore foam near island boundary (radius ~41..47)
-    const shoreBand = smoothstep(float(48.5), float(41.8), dist);
-    const foamWave = sin(dist.mul(1.8).sub(this.uTime.mul(2.8)).add(wave1.mul(0.8)));
-    const foamMask = smoothstep(0.55, 0.85, foamWave).mul(shoreBand);
-    const edgeFoam = smoothstep(float(43.2), float(41.4), dist);
-    col = mix(col, vec3(0.82, 0.92, 0.96), clampNode(foamMask.mul(0.65).add(edgeFoam.mul(0.85))));
+    // Rolling animated white shore foam near island boundary (radius ~35.5..42)
+    const shoreBand = smoothstep(float(43.0), float(35.8), dist);
+    const foamWave = sin(dist.mul(1.85).sub(this.uTime.mul(2.9)).add(wave1.mul(0.85)));
+    const foamMask = smoothstep(0.50, 0.84, foamWave).mul(shoreBand);
+    const edgeFoam = smoothstep(float(37.4), float(35.6), dist);
+    col = mix(col, vec3(0.86, 0.94, 0.98), clampNode(foamMask.mul(0.72).add(edgeFoam.mul(0.9))));
 
     // Sparkling HDR sun/moon glints on wave peaks (bright > 1.3 so TSL Bloom makes them twinkle!)
     const sparkleHash = fract(sin(p.x.mul(12.9898).add(p.y.mul(78.233))).mul(43758.5453));
@@ -114,7 +122,7 @@ export class DioramaWorld {
       normalScale: new THREE.Vector2(0.75, 0.75),
     });
 
-    const islandGeo = new THREE.CylinderGeometry(42.2, 44.5, 1.1, 48);
+    const islandGeo = new THREE.CylinderGeometry(36.2, 38.4, 1.1, 48);
     const island = new THREE.Mesh(islandGeo, sandMat);
     island.position.y = -0.55;
     island.receiveShadow = true;
@@ -122,67 +130,67 @@ export class DioramaWorld {
 
     // Wet tidal rim ring around island edge
     const wetTex = this.textures.get('sand_wet');
-    wetTex.repeat.set(24, 24);
+    wetTex.repeat.set(22, 22);
     const wetMat = new THREE.MeshLambertNodeMaterial({ map: wetTex });
-    const wetRim = new THREE.Mesh(new THREE.CylinderGeometry(44.2, 46.2, 0.72, 48), wetMat);
+    const wetRim = new THREE.Mesh(new THREE.CylinderGeometry(38.2, 40.2, 0.72, 48), wetMat);
     wetRim.position.y = -0.62;
     wetRim.receiveShadow = true;
     this.group.add(wetRim);
 
     // 2. Central Ancient Temple Plaza (carved granite flagstones)
     const plazaTex = this.textures.get('stone_plaza');
-    plazaTex.repeat.set(6, 6);
+    plazaTex.repeat.set(7, 7);
     const plazaNorm = this.textures.normal('stone_plaza');
-    plazaNorm.repeat.set(6, 6);
+    plazaNorm.repeat.set(7, 7);
     const plazaMat = new THREE.MeshLambertNodeMaterial({
       map: plazaTex,
       normalMap: plazaNorm,
       normalScale: new THREE.Vector2(0.9, 0.9),
     });
-    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 13.0, 0.16, 16), plazaMat);
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(14.0, 14.6, 0.16, 20), plazaMat);
     plaza.position.y = -0.02;
     plaza.receiveShadow = true;
     this.group.add(plaza);
 
-    // Stone paths radiating North, South (to pier), East, West
-    const pathGeoNS = new THREE.BoxGeometry(4.2, 0.12, 26);
+    // Stone paths radiating North & South (to pier)
+    const pathGeoNS = new THREE.BoxGeometry(4.2, 0.12, 22);
     const pathS = new THREE.Mesh(pathGeoNS, plazaMat);
-    pathS.position.set(0, -0.02, 25);
+    pathS.position.set(0, -0.02, 24);
     pathS.receiveShadow = true;
     this.group.add(pathS);
 
-    const pathN = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 20), plazaMat);
-    pathN.position.set(0, -0.02, -22);
+    const pathN = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 16), plazaMat);
+    pathN.position.set(0, -0.02, -21);
     pathN.receiveShadow = true;
     this.group.add(pathN);
 
-    // 3. Elevated scenic grassy headland cliffs along the far Northern rim (non-playable scenic backdrop!)
+    // 3. Scenic Offshore Coastal Sea Stacks rising out of the turquoise shallows (gives depth & ocean horizon!)
     const cliffMat = this.textures.material('cliff_rock');
     const grassTex = this.textures.get('grass_cliff');
-    grassTex.repeat.set(5, 5);
+    grassTex.repeat.set(4, 4);
     const grassMat = new THREE.MeshLambertNodeMaterial({ map: grassTex });
 
-    const bluffConfigs = [
-      { x: -24, z: -34, rx: 10, rz: 7, h: 3.4 },
-      { x: 24, z: -33, rx: 9.5, rz: 7.5, h: 3.8 },
-      { x: -35, z: -12, rx: 7.5, rz: 9, h: 2.6 },
-      { x: 36, z: -8, rx: 7, rz: 8, h: 2.8 },
+    const seaStacks = [
+      { x: -34, z: -26, r: 5.5, h: 5.2 },
+      { x: 35, z: -24, r: 6.2, h: 6.0 },
+      { x: -46, z: 6, r: 5.0, h: 4.8 },
+      { x: 47, z: -4, r: 5.8, h: 5.5 },
+      { x: -30, z: 36, r: 4.4, h: 3.6 },
     ];
-    for (const b of bluffConfigs) {
-      const rock = new THREE.Mesh(new THREE.CylinderGeometry(b.rx * 0.85, b.rx, b.h, 10), cliffMat);
-      rock.position.set(b.x, b.h * 0.5 - 0.2, b.z);
-      rock.scale.set(1, 1, b.rz / b.rx);
-      rock.castShadow = true;
-      rock.receiveShadow = true;
-      this.group.add(rock);
-
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(b.rx * 0.88, b.rx * 0.88, 0.35, 10), grassMat);
-      cap.position.set(b.x, b.h - 0.1, b.z);
-      cap.scale.set(1, 1, b.rz / b.rx);
-      cap.receiveShadow = true;
+    for (const s of seaStacks) {
+      // Stepped tiered coastal rock formation (not a flat block!)
+      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(s.r * 0.78, s.r, s.h * 0.6, 9), cliffMat);
+      b1.position.set(s.x, s.h * 0.25 - 0.5, s.z);
+      b1.castShadow = true;
+      b1.receiveShadow = true;
+      this.group.add(b1);
+      const b2 = new THREE.Mesh(new THREE.CylinderGeometry(s.r * 0.52, s.r * 0.76, s.h * 0.55, 8), cliffMat);
+      b2.position.set(s.x + 0.5, s.h * 0.68 - 0.4, s.z - 0.3);
+      b2.castShadow = true;
+      this.group.add(b2);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(s.r * 0.54, s.r * 0.54, 0.4, 8), grassMat);
+      cap.position.set(s.x + 0.5, s.h * 0.96 - 0.3, s.z - 0.3);
       this.group.add(cap);
-
-      this.colliders.push({ x: b.x, z: b.z, r: Math.max(b.rx, b.rz) * 0.86 });
     }
   }
 
@@ -227,9 +235,9 @@ export class DioramaWorld {
     }
     this.group.add(arch);
 
-    // 2. Northern Cliff Pagoda Shrine (scenic focal point)
+    // 2. Northern Cliff Pagoda Shrine (scenic focal point on northern rim)
     const shrine = new THREE.Group();
-    shrine.position.set(0, 0, -34.5);
+    shrine.position.set(0, 0, -29.5);
     const base = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.0, 7.2), this.textures.material('stone_plaza'));
     base.position.y = 0.5;
     base.castShadow = true;
@@ -249,18 +257,18 @@ export class DioramaWorld {
     r2.position.y = 6.9;
     r2.castShadow = true;
     shrine.add(r2);
-    this.lighting.addLampSource(0, 3.4, -30.2, 0xff8c3d, 20, 18);
-    this.colliders.push({ x: 0, z: -34.5, r: 5.5 });
+    this.lighting.addLampSource(0, 3.4, -25.2, 0xff8c3d, 20, 18);
+    this.colliders.push({ x: 0, z: -29.5, r: 5.5 });
     this.group.add(shrine);
 
-    // 3. Southern Timber Pirate Pier & Moored Red Dragon Junk Ship (scenic diorama edge!)
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.45, 15), deckMat);
-    pier.position.set(0, 0.25, 44.5);
+    // 3. Southern Timber Pirate Pier & Moored Red Dragon Junk Ship (visible from coastal combat!)
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.45, 14), deckMat);
+    pier.position.set(0, 0.25, 38.5);
     pier.castShadow = true;
     pier.receiveShadow = true;
     this.group.add(pier);
     for (const px of [-2.4, 2.4]) {
-      for (const pz of [39, 44, 49]) {
+      for (const pz of [34, 39, 44]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 2.2, 6), deckMat);
         post.position.set(px, -0.2, pz);
         post.castShadow = true;
@@ -270,7 +278,7 @@ export class DioramaWorld {
 
     // Moored Crimson Chinese Junk Ship bobbing gently off the eastern cove!
     const ship = new THREE.Group();
-    ship.position.set(49, 0.1, 22);
+    ship.position.set(42, 0.1, 18);
     ship.rotation.y = -0.65;
     const hull = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.4, 15.5), deckMat);
     hull.position.y = 0.6;
@@ -295,7 +303,7 @@ export class DioramaWorld {
     this.swayNodes.push({ obj: ship, kind: 'ship', phase: 0 });
 
     // Cargo crates near pier entrance
-    const cratePos = [[-4.8, 34.5], [-3.7, 35.2], [5.1, 33.8]];
+    const cratePos = [[-4.8, 30.5], [-3.7, 31.2], [5.1, 29.8]];
     for (const [cx, cz] of cratePos) {
       const c = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.25, 1.25), crateMat);
       c.position.set(cx, 0.62, cz);
@@ -319,10 +327,10 @@ export class DioramaWorld {
     const lanternMat = this.textures.material('lantern_red', { emissiveIntensity: 2.5 });
     const rockMat = this.textures.material('cliff_rock');
 
-    // Warm Chinese Lantern Posts ringing the plaza and coastal walkways
+    // Warm Chinese Lantern Posts ringing the perimeter & pier walkway (keeping central arena clean!)
     const lanternSpots = [
-      [-11, -6], [11, -6], [-11, 8], [11, 8],
-      [-4.2, 21], [4.2, 21], [-4.2, 34], [4.2, 34],
+      [-15.5, -6], [15.5, -6], [-15.5, 9], [15.5, 9],
+      [-4.4, 20], [4.4, 20], [-4.4, 30], [4.4, 30],
       [-23, 14], [23, 14], [-22, -16], [22, -16],
     ];
     for (const [lx, lz] of lanternSpots) {
@@ -343,70 +351,87 @@ export class DioramaWorld {
       this.colliders.push({ x: lx, z: lz, r: 0.45 });
     }
 
-    // 3D Leaning Tropical Palm Trees around the outer beaches (keeping central combat clear!)
+    // 3D Leaning Tropical Palm Trees framing the scenic outer beaches (radius 27..34, never occluding center!)
     const palmSpots = [];
-    for (let i = 0; i < 26; i++) {
-      const ang = (i / 26) * Math.PI * 2 + rng.range(-0.1, 0.1);
-      // Leave pier corridor open in the south (+Z) and shrine open in the north (-Z)
-      if (Math.abs(Math.sin(ang) - 1) < 0.08 || Math.abs(Math.sin(ang) + 1) < 0.12) continue;
-      const rad = rng.range(26, 38.5);
+    for (let i = 0; i < 20; i++) {
+      const ang = (i / 20) * Math.PI * 2 + rng.range(-0.08, 0.08);
+      if (Math.abs(Math.sin(ang) - 1) < 0.1 || Math.abs(Math.sin(ang) + 1) < 0.14) continue;
+      const rad = rng.range(27.5, 34.0);
       const px = Math.cos(ang) * rad;
       const pz = Math.sin(ang) * rad;
-      if (this._hitsExistingCollider(px, pz, 2.8)) continue;
-      palmSpots.push([px, pz, rng.range(4.4, 6.2), rng.range(0, Math.PI * 2)]);
+      if (this._hitsExistingCollider(px, pz, 3.0)) continue;
+      palmSpots.push([px, pz, rng.range(4.6, 6.2), rng.range(0, Math.PI * 2)]);
     }
 
-    const frondGeo = new THREE.PlaneGeometry(3.2, 1.5);
-    frondGeo.translate(1.5, 0, 0);
+    // Build cleanly arched 3-segment curved palm frond geometry (NO flat intersecting green bar!)
+    const frondGeo = new THREE.PlaneGeometry(3.4, 1.55, 5, 1);
+    const fPos = frondGeo.attributes.position;
+    for (let i = 0; i < fPos.count; i++) {
+      const u = (fPos.getX(i) + 1.7) / 3.4; // 0 at stem -> 1 at drooping tip
+      const droop = Math.sin(u * Math.PI) * 0.55 - u * u * 0.85;
+      fPos.setX(i, u * 3.4);
+      fPos.setZ(i, droop);
+    }
     frondGeo.rotateX(-Math.PI / 2);
+    frondGeo.computeVertexNormals();
+
+    // Give fronds subtle sunlit ambient lift so they stay rich tropical green at dusk
+    const frondTex = this.textures.get('frond_palm');
+    const frondRichMat = new THREE.MeshLambertNodeMaterial({
+      map: frondTex,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+    });
+    const fSamp = texture(frondTex, uv());
+    frondRichMat.emissiveNode = fSamp.rgb.mul(0.28);
 
     for (const [px, pz, h, rot] of palmSpots) {
       const palm = new THREE.Group();
       palm.position.set(px, 0, pz);
-      const lean = rng.range(0.14, 0.28);
+      const lean = rng.range(0.14, 0.25);
       const segs = 4;
-      let cx = 0, cy = 0;
+      let cx = 0, cy = 0, cz = 0;
       const lx = Math.cos(rot), lz = Math.sin(rot);
       for (let s = 0; s < segs; s++) {
         const sh = h / segs;
-        const rBot = 0.28 - s * 0.035;
-        const rTop = 0.24 - s * 0.035;
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, sh + 0.15, 6), barkMat);
-        const nx = cx + lx * lean * (s + 0.5);
-        const nz = lx === 0 ? 0 : (cx / lx) * lz;
-        seg.position.set(cx + lx * lean * 0.5, cy + sh * 0.5, lz * lean * s * 0.5);
-        seg.rotation.z = -lx * lean * 0.65;
-        seg.rotation.x = lz * lean * 0.65;
+        const rBot = 0.27 - s * 0.032;
+        const rTop = 0.23 - s * 0.032;
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, sh + 0.14, 6), barkMat);
+        seg.position.set(cx + lx * lean * 0.5, cy + sh * 0.5, cz + lz * lean * 0.5);
+        seg.rotation.z = -lx * lean * 0.55;
+        seg.rotation.x = lz * lean * 0.55;
         seg.castShadow = true;
         palm.add(seg);
         cx += lx * lean;
         cy += sh;
+        cz += lz * lean;
       }
       const crown = new THREE.Group();
-      crown.position.set(cx, cy, lz * lean * (segs - 1) * 0.5);
-      for (let f = 0; f < 6; f++) {
-        const fa = (f / 6) * Math.PI * 2 + rot;
-        const frond = new THREE.Mesh(frondGeo, frondMat);
+      crown.position.set(cx, cy, cz);
+      for (let f = 0; f < 7; f++) {
+        const fa = (f / 7) * Math.PI * 2 + rot;
+        const frond = new THREE.Mesh(frondGeo, frondRichMat);
         frond.rotation.y = fa;
-        frond.rotation.z = -0.32 - (f % 2) * 0.18;
+        frond.rotation.z = 0.12 + (f % 2) * 0.15;
         frond.castShadow = true;
         crown.add(frond);
       }
       palm.add(crown);
       this.group.add(palm);
+      this._palmGroups.push(palm);
       this.swayNodes.push({ obj: crown, kind: 'palm', phase: px * 0.3 + pz * 0.2 });
       this.colliders.push({ x: px, z: pz, r: 0.6 });
     }
 
     // Coastal basalt boulders scattered near outer shore
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 12; i++) {
       const ang = rng.range(0, Math.PI * 2);
-      const rad = rng.range(24, 39);
+      const rad = rng.range(26, 33.5);
       const rx = Math.cos(ang) * rad;
       const rz = Math.sin(ang) * rad;
       if (Math.abs(rx) < 5 && rz > 16) continue;
       if (this._hitsExistingCollider(rx, rz, 2.5)) continue;
-      const sz = rng.range(0.9, 1.9);
+      const sz = rng.range(0.85, 1.55);
       const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(sz, 0), rockMat);
       boulder.position.set(rx, sz * 0.42, rz);
       boulder.scale.set(1.2, 0.72, 1.0);
@@ -414,46 +439,181 @@ export class DioramaWorld {
       boulder.castShadow = true;
       boulder.receiveShadow = true;
       this.group.add(boulder);
-      this.colliders.push({ x: rx, z: rz, r: sz * 0.95 });
+      this.colliders.push({ x: rx, z: rz, r: sz * 0.92 });
+    }
+  }
+
+  _buildCampfiresAndCoastalGrass() {
+    if (!this.fxAtlas) return;
+    const rng = new RNG(777);
+
+    // 1. 4 Blazing Lumina-style Pixel-Art Campfires & Temple Braziers!
+    const fireSpots = [
+      [-8.5, -9.5],
+      [8.5, -9.5],
+      [-7.2, 16.5],
+      [7.2, 16.5],
+    ];
+    const quadUp = new THREE.PlaneGeometry(1, 1);
+    quadUp.translate(0, 0.5, 0);
+
+    for (const [fx, fz] of fireSpots) {
+      const uFrame = uniform(0);
+      const mat = new THREE.MeshBasicNodeMaterial({
+        transparent: true,
+        alphaTest: 0.35,
+        side: THREE.DoubleSide,
+      });
+      const baseUv = uv();
+      const uCoord = baseUv.x.add(uFrame).div(float(this.fxAtlas.campfire.frames));
+      const samp = texture(this.fxAtlas.campfire.texture, vec2(uCoord, baseUv.y));
+      // Warm HDR emissive boost so campfire flames glow & bloom like Emberfall!
+      mat.colorNode = vec4(samp.rgb.mul(1.55), samp.a);
+
+      const mesh = new THREE.Mesh(quadUp, mat);
+      mesh.position.set(fx, 0.02, fz);
+      mesh.scale.set(1.9, 2.05, 1);
+      this.group.add(mesh);
+      this._campfires.push({ mesh, uFrame, x: fx, z: fz, phase: fx * 1.7 + fz });
+      this.lighting.addLampSource(fx, 1.4, fz, 0xff8228, 18, 16);
+      this.colliders.push({ x: fx, z: fz, r: 0.72 });
+    }
+
+    // 2. Wrap-lit Lush Coastal Grass Tufts & Crimson Poppies (NEVER dark silhouettes!)
+    const gTex = this.fxAtlas.grassTuft;
+    const fTex = this.fxAtlas.grassFlowers;
+    const grassMat = new THREE.MeshLambertNodeMaterial({
+      map: gTex,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+    });
+    grassMat.emissiveNode = texture(gTex, uv()).rgb.mul(0.55);
+
+    const flowerMat = new THREE.MeshLambertNodeMaterial({
+      map: fTex,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+    });
+    flowerMat.emissiveNode = texture(fTex, uv()).rgb.mul(0.58);
+
+    for (let i = 0; i < 145; i++) {
+      const a = rng.range(0, Math.PI * 2);
+      const r = rng.range(14.8, 33.8);
+      const gx = Math.cos(a) * r;
+      const gz = Math.sin(a) * r;
+      if (Math.abs(gx) < 3.2 && gz > 12) continue;
+      if (this._hitsExistingCollider(gx, gz, 0.9)) continue;
+      const isFlower = rng.float() < 0.28;
+      const m = new THREE.Mesh(quadUp, isFlower ? flowerMat : grassMat);
+      const sc = rng.range(0.75, 1.25);
+      m.position.set(gx, 0.01, gz);
+      m.scale.set(sc * 1.15, sc * 0.95, 1);
+      this.group.add(m);
+      this._foliageQuads.push({ mesh: m, phase: gx * 0.4 + gz * 0.35 });
+    }
+
+    // 3. Environmental Micro-Detail: weathered plaza-rim moss patches + beach pebbles/driftwood breaking up repetition!
+    const decalFlat = new THREE.PlaneGeometry(1, 1);
+    decalFlat.rotateX(-Math.PI / 2);
+    const mossMat = new THREE.MeshBasicNodeMaterial({
+      map: this.fxAtlas.decalMoss, transparent: true, depthWrite: false, opacity: 0.72,
+    });
+    const pebbleMat = new THREE.MeshBasicNodeMaterial({
+      map: this.fxAtlas.decalPebbles, transparent: true, depthWrite: false, opacity: 0.78,
+    });
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + rng.range(-0.1, 0.1);
+      const r = rng.range(11.8, 14.3);
+      const m = new THREE.Mesh(decalFlat, mossMat);
+      const sz = rng.range(1.6, 2.8);
+      m.position.set(Math.cos(a) * r, 0.065, Math.sin(a) * r);
+      m.scale.set(sz, 1, sz);
+      m.rotation.y = rng.range(0, Math.PI * 2);
+      this.group.add(m);
+    }
+    for (let i = 0; i < 38; i++) {
+      const a = rng.range(0, Math.PI * 2);
+      const r = rng.range(15.5, 34.0);
+      const m = new THREE.Mesh(decalFlat, pebbleMat);
+      const sz = rng.range(1.8, 3.0);
+      m.position.set(Math.cos(a) * r, 0.025, Math.sin(a) * r);
+      m.scale.set(sz, 1, sz);
+      m.rotation.y = rng.range(0, Math.PI * 2);
+      this.group.add(m);
+    }
+  }
+
+  _buildGodRays() {
+    // Diagonal Volumetric HD-2D Sun / Moon Light Shafts (Lumina GodRays style in pure TSL!)
+    const rayGeo = new THREE.PlaneGeometry(5.5, 22);
+    rayGeo.translate(0, 11, 0);
+
+    const raySpots = [
+      [-10, -14], [11, -10], [-18, 6], [17, 10], [0, -24], [-6, 22],
+    ];
+    for (let i = 0; i < raySpots.length; i++) {
+      const [rx, rz] = raySpots[i];
+      const uSeed = uniform(i * 1.7 + 0.5);
+      const mat = new THREE.MeshBasicNodeMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      });
+
+      const u = uv().x.sub(0.5).mul(2.0); // -1..1 across beam
+      const v = uv().y;                   // 0..1 bottom to top
+      const across = exp(u.mul(u).mul(-3.6));
+      const vertFade = smoothstep(float(0.0), float(0.22), v).mul(smoothstep(float(1.0), float(0.35), v));
+      const streak = sin(u.mul(6.5).add(v.mul(4.0)).sub(this.uTime.mul(0.55)).add(uSeed)).mul(0.28).add(0.72);
+      const breathe = sin(this.uTime.mul(0.45).add(uSeed)).mul(0.16).add(0.84);
+      const col = mix(vec3(1.15, 0.78, 0.42), vec3(0.55, 0.42, 1.05), this.uStorm);
+      const alpha = across.mul(vertFade).mul(streak).mul(breathe).mul(mix(float(0.11), float(0.05), this.uStorm));
+      mat.colorNode = vec4(col, alpha);
+
+      const mesh = new THREE.Mesh(rayGeo, mat);
+      mesh.position.set(rx, -0.5, rz);
+      mesh.rotation.z = -0.34;
+      this.group.add(mesh);
+      this._godRays.push(mesh);
     }
   }
 
   _buildAtmosphereParticles() {
-    // Drifting golden embers / fireflies / lantern motes floating across the diorama!
-    const count = 160;
-    const positions = new Float32Array(count * 3);
+    // Drifting textured golden embers / blossom petals / fireflies across the diorama!
+    const count = 130;
     const rng = new RNG(999);
+    const quad = new THREE.PlaneGeometry(0.34, 0.34);
+    const tex = this.fxAtlas ? this.fxAtlas.sparkle : null;
+    this._moteMat = new THREE.MeshBasicNodeMaterial({
+      map: tex,
+      color: 0xffd878,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
     this._moteSeeds = [];
+    this._moteMeshes = [];
     for (let i = 0; i < count; i++) {
       const a = rng.range(0, Math.PI * 2);
-      const r = Math.sqrt(rng.float()) * 42;
-      positions[i * 3] = Math.cos(a) * r;
-      positions[i * 3 + 1] = rng.range(0.6, 7.5);
-      positions[i * 3 + 2] = Math.sin(a) * r;
-      this._moteSeeds.push({
-        bx: positions[i * 3],
-        by: positions[i * 3 + 1],
-        bz: positions[i * 3 + 2],
-        spd: rng.range(0.4, 1.2),
-        ph: rng.range(0, Math.PI * 2),
-      });
+      const r = Math.sqrt(rng.float()) * 40;
+      const m = new THREE.Mesh(quad, this._moteMat);
+      const bx = Math.cos(a) * r;
+      const by = rng.range(0.8, 7.2);
+      const bz = Math.sin(a) * r;
+      m.position.set(bx, by, bz);
+      const sc = rng.range(0.6, 1.35);
+      m.scale.setScalar(sc);
+      this.group.add(m);
+      this._moteMeshes.push(m);
+      this._moteSeeds.push({ bx, by, bz, spd: rng.range(0.45, 1.2), ph: rng.range(0, Math.PI * 2) });
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0xffd27a,
-      size: 0.26,
-      transparent: true,
-      opacity: 0.82,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this._motes = new THREE.Points(geo, mat);
-    this.group.add(this._motes);
   }
 
   _buildBossArenaWall() {
-    // Dramatic swirling typhoon storm-wall cylinder activated when Black Fang appears!
+    // Dramatic swirling typhoon storm-wall cylinder + 16 roaring Abyssal Pixel Flame Pillars!
     const geo = new THREE.CylinderGeometry(1, 1, 8.5, 48, 1, true);
     const mat = new THREE.MeshBasicNodeMaterial({
       transparent: true,
@@ -467,21 +627,50 @@ export class DioramaWorld {
     const swirl = sin(wp.x.mul(0.6).add(wp.z.mul(0.6)).add(this.uTime.mul(4.5))).mul(0.5).add(0.5);
     const bands = sin(wp.y.mul(2.4).sub(this.uTime.mul(6.0))).mul(0.5).add(0.5);
     const col = mix(vec3(0.48, 0.14, 0.92), vec3(1.15, 0.25, 0.45), swirl);
-    mat.colorNode = vec4(col.mul(1.4), hFade.mul(bands.mul(0.45).add(0.28)));
+    mat.colorNode = vec4(col.mul(1.35), hFade.mul(bands.mul(0.42).add(0.26)));
 
     this.bossWall = new THREE.Mesh(geo, mat);
     this.bossWall.visible = false;
     this.group.add(this.bossWall);
+
+    // 16 roaring Lumina pixel-art abyssal fire pillars ringing Black Fang's arena!
+    if (this.fxAtlas) {
+      const quadUp = new THREE.PlaneGeometry(1, 1);
+      quadUp.translate(0, 0.5, 0);
+      for (let i = 0; i < 16; i++) {
+        const uFrame = uniform(0);
+        const fMat = new THREE.MeshBasicNodeMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+        });
+        const buv = uv();
+        const uc = buv.x.add(uFrame).div(float(this.fxAtlas.flameAbyss.frames));
+        const samp = texture(this.fxAtlas.flameAbyss.texture, vec2(uc, buv.y));
+        fMat.colorNode = vec4(samp.rgb.mul(1.75), samp.a);
+        const fm = new THREE.Mesh(quadUp, fMat);
+        fm.scale.set(2.8, 4.4, 1);
+        fm.visible = false;
+        this.group.add(fm);
+        this._abyssFlames.push({ mesh: fm, uFrame, ang: (i / 16) * Math.PI * 2, phase: i * 1.3 });
+      }
+    }
   }
 
   setBossArena(arena) {
     if (!arena) {
       this.bossWall.visible = false;
+      for (const f of this._abyssFlames) f.mesh.visible = false;
       return;
     }
     this.bossWall.visible = true;
     this.bossWall.position.set(arena.x, 4.0, arena.z);
     this.bossWall.scale.set(arena.r, 1, arena.r);
+    for (const f of this._abyssFlames) {
+      f.mesh.visible = true;
+      f.mesh.position.set(arena.x + Math.cos(f.ang) * arena.r, 0.0, arena.z + Math.sin(f.ang) * arena.r);
+    }
   }
 
   _hitsExistingCollider(x, z, pad) {
@@ -518,7 +707,7 @@ export class DioramaWorld {
     return { x: rx, z: rz };
   }
 
-  update(dt, elapsed, stormFactor = 0) {
+  update(dt, elapsed, stormFactor = 0, fx = null) {
     this.uTime.value = elapsed;
     this.uStorm.value = stormFactor;
 
@@ -532,19 +721,62 @@ export class DioramaWorld {
       }
     }
 
-    // Float glowing embers / fireflies gently
-    const pos = this._motes.geometry.attributes.position;
+    // Animate Lumina coastal campfires + emit rising embers & curling smoke puffs!
+    for (const cf of this._campfires) {
+      cf.mesh.rotation.y = this._cameraYaw;
+      cf.uFrame.value = Math.floor(elapsed * 10 + cf.phase) % this.fxAtlas.campfire.frames;
+      if (fx && Math.random() < dt * 5.0) {
+        fx.spawnParticle('streak', cf.x + (Math.random() - 0.5) * 0.5, 0.85, cf.z + (Math.random() - 0.5) * 0.5, {
+          color: Math.random() < 0.5 ? 0xff9a2e : 0xffdf6a,
+          vx: (Math.random() - 0.5) * 0.9,
+          vy: 2.2 + Math.random() * 1.6,
+          vz: (Math.random() - 0.5) * 0.9,
+          life: 0.55,
+          size: 0.22,
+        });
+      }
+      if (fx && Math.random() < dt * 1.8) {
+        fx.spawnParticle('smoke', cf.x + (Math.random() - 0.5) * 0.3, 1.3, cf.z + (Math.random() - 0.5) * 0.3, {
+          color: 0xc2b8ae,
+          vx: 0.4 + Math.random() * 0.3,
+          vy: 1.1,
+          vz: -0.2,
+          life: 1.35,
+          size: 0.48,
+        });
+      }
+    }
+
+    // Sway coastal grass & crimson poppies gently facing camera
+    for (const fq of this._foliageQuads) {
+      fq.mesh.rotation.y = this._cameraYaw;
+      fq.mesh.rotation.z = Math.sin(elapsed * (2.0 + stormFactor * 2.5) + fq.phase) * (0.09 + stormFactor * 0.1);
+    }
+
+    // Orient diagonal God-Ray shafts softly toward camera yaw
+    for (const gr of this._godRays) {
+      gr.rotation.y = this._cameraYaw;
+    }
+
+    // Animate roaring violet-crimson Abyssal Flame Pillars ringing Black Fang's storm arena
+    for (const af of this._abyssFlames) {
+      if (!af.mesh.visible) continue;
+      af.mesh.rotation.y = this._cameraYaw;
+      af.uFrame.value = Math.floor(elapsed * 12 + af.phase) % this.fxAtlas.flameAbyss.frames;
+    }
+
+    // Float sparkling star motes / fireflies
     for (let i = 0; i < this._moteSeeds.length; i++) {
       const m = this._moteSeeds[i];
-      pos.setXYZ(
-        i,
-        m.bx + Math.sin(elapsed * m.spd + m.ph) * 1.2,
-        m.by + Math.sin(elapsed * m.spd * 1.3 + m.ph) * 0.6,
-        m.bz + Math.cos(elapsed * m.spd * 0.9 + m.ph) * 1.2
+      const mesh = this._moteMeshes[i];
+      mesh.position.set(
+        m.bx + Math.sin(elapsed * m.spd + m.ph) * 1.25,
+        m.by + Math.sin(elapsed * m.spd * 1.3 + m.ph) * 0.65,
+        m.bz + Math.cos(elapsed * m.spd * 0.9 + m.ph) * 1.25
       );
+      mesh.rotation.y = this._cameraYaw;
     }
-    pos.needsUpdate = true;
-    this._motes.material.color.setHex(stormFactor > 0.4 ? 0xb488ff : 0xffd27a);
+    this._moteMat.color.setHex(stormFactor > 0.4 ? 0xd298ff : 0xffe288);
   }
 }
 

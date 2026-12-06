@@ -5,6 +5,7 @@ import { CameraRig } from './engine/core/CameraRig.js';
 import { Input } from './engine/core/Input.js';
 import { PostFX } from './engine/render/PostFX.js';
 import { TextureLibrary } from './engine/pixel/TextureLibrary.js';
+import { FxAtlas } from './engine/pixel/FxAtlas.js';
 import { LightingSystem } from './engine/lighting/LightingSystem.js';
 import { SpriteBank, SpriteActor } from './engine/sprite/Sprite3D.js';
 import { DioramaWorld } from './engine/world/DioramaWorld.js';
@@ -22,10 +23,11 @@ async function boot() {
   const input = new Input(window);
   const cameraRig = new CameraRig(engine.camera, { fov: 28, pitch: 35, distance: 29 });
   const textures = new TextureLibrary();
+  const fxAtlas = new FxAtlas();
   const lighting = new LightingSystem(engine);
-  const world = new DioramaWorld(engine.scene, textures, lighting);
+  const world = new DioramaWorld(engine.scene, textures, lighting, fxAtlas);
   const postFX = new PostFX(engine.renderer, engine.scene, engine.camera);
-  const fx = new CombatFX(engine.scene, lighting);
+  const fx = new CombatFX(engine.scene, lighting, fxAtlas);
   const audio = new AudioSystem();
 
   const spriteBank = new SpriteBank();
@@ -183,7 +185,16 @@ async function boot() {
           ui.showBanner(ev.txt, ev.boss);
           break;
         case 'slash':
-          fx.spawnSlash(ev.x, ev.z, ev.ang, ev.r, ev.arc, ev.color, ev.dur);
+          fx.spawnSlash(ev.x, ev.z, ev.ang, ev.r, ev.arc, ev.color, ev.dur, ev.isWave);
+          break;
+        case 'fireExplosion':
+          fx.spawnFireExplosion(ev.x, ev.z, ev.r);
+          break;
+        case 'hitEffect':
+          fx.spawnHitEffect(ev.x, ev.y, ev.z, { crit: ev.crit, kx: ev.kx, kz: ev.kz });
+          break;
+        case 'deathEffect':
+          fx.spawnDeathEffect(ev.x, ev.z, { boss: ev.boss, miniBoss: ev.miniBoss, elite: ev.elite });
           break;
         case 'ring':
           fx.spawnRing(ev.x, ev.z, ev.maxR, ev.color, ev.duration);
@@ -245,7 +256,10 @@ async function boot() {
         lighting.setMoodTarget(0.25 + Math.sin(elapsed * 0.08) * 0.25);
         lighting.setFollowPosition(cameraRig.focusPoint.x, 0, cameraRig.focusPoint.z);
         lighting.update(dt, elapsed);
-        world.update(dt, elapsed, 0);
+        world.setCameraYaw(cameraRig.yaw);
+        fx.setCameraYaw(cameraRig.yaw);
+        world.update(dt, elapsed, 0, fx);
+        fx.sync(sim, dt, elapsed);
         postFX.setEffects({ hurt: 0, stormFlash: 0, time: elapsed, tiltShift: dofEnabled ? 0.85 : 0 });
         input.endFrame();
         return;
@@ -289,7 +303,9 @@ async function boot() {
       lighting.update(dt, elapsed);
 
       world.setBossArena(sim.bossArena);
-      world.update(dt, elapsed, inBoss ? 1.0 : Math.max(0, (targetMood - 1.5) * 0.5));
+      world.setCameraYaw(cameraRig.yaw);
+      fx.setCameraYaw(cameraRig.yaw);
+      world.update(dt, elapsed, inBoss ? 1.0 : Math.max(0, (targetMood - 1.5) * 0.5), fx);
       cameraRig.setBossFraming(inBoss);
       audio.setBossIntensity(inBoss || (sim.miniBoss && !sim.miniBoss.dead));
 
@@ -321,7 +337,8 @@ async function boot() {
           act = new SpriteActor(spriteBank, e.spriteKey, {
             height: e.def.h,
             castShadow: true,
-            blobScale: e.boss ? 0.62 : 0.52,
+            blobScale: e.boss ? 0.66 : 0.56,
+            bossRingHex: e.boss ? 0xc855ff : (e.miniBoss ? 0xffb838 : 0),
           });
           engine.scene.add(act);
           enemyActors.set(e.id, act);
@@ -335,8 +352,15 @@ async function boot() {
         else if (e.def.drift) hopOffset = 0.28 + Math.sin(elapsed * 3.5 + e.seed) * 0.18;
 
         const isCharging = e.windT > 0 || e.castT > 0;
-        const aura = e.phase2 ? 0.85 : (isCharging ? 0.8 : (e.miniBoss ? 0.42 : (e.def.elite ? 0.35 : 0)));
-        const auraHex = e.phase2 ? 0xc055ff : (isCharging ? 0xff3042 : (e.miniBoss ? 0xffbb44 : 0x4effa6));
+        // Subtle violet rim-separation on Black Fang even in Phase I so his dark silhouette pops on dark plaza tiles!
+        const aura = e.phase2 ? 0.92 : (isCharging ? 0.85 : (e.boss ? 0.42 : (e.miniBoss ? 0.45 : (e.def.elite ? 0.35 : 0))));
+        const auraHex = e.phase2 ? 0xd466ff : (isCharging ? 0xff3042 : (e.boss ? 0x9e4cff : (e.miniBoss ? 0xffbb44 : 0x4effa6)));
+        if (act.footRing) {
+          const pulse = 0.92 + Math.sin(elapsed * 6.0) * 0.1;
+          const rw = e.def.h * 0.48 * pulse;
+          act.footRing.scale.set(rw, 1, rw);
+          if (e.phase2) act.footRing.material.color.setHex(0xe866ff);
+        }
 
         act.updateVisual(dt, {
           moving: !e.castT && !e.windT && !e.chanT,

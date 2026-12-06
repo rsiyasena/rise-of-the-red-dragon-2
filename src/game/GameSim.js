@@ -308,10 +308,16 @@ export class GameSim {
     // Final Boss — Black Fang Typhoon Arena at 7:00
     if (!this.bossSpawned && t >= BAL.bossAt) {
       this.bossSpawned = true;
-      // Anchor arena near island center so full 28-unit storm ring sits cleanly on land!
-      const ax = Math.max(-10, Math.min(10, this.player.x * 0.4));
-      const az = Math.max(-10, Math.min(10, this.player.z * 0.4));
+      // Anchor arena cleanly on the central granite temple plaza (0, 0) so ZERO palms/boulders obstruct the boss duel!
+      const ax = 0;
+      const az = 0;
       this.bossArena = { x: ax, z: az, r: BAL.arenaR };
+      // Gently pull player inside the storm ring if standing on the far outer beach
+      const pd = Math.hypot(this.player.x, this.player.z);
+      if (pd > BAL.arenaR - 3.0) {
+        this.player.x = (this.player.x / pd) * (BAL.arenaR - 4.0);
+        this.player.z = (this.player.z / pd) * (BAL.arenaR - 4.0);
+      }
 
       // Banish lesser foes dramatically
       for (const e of this.enemies) {
@@ -490,6 +496,15 @@ export class GameSim {
       e.kz += kz * kb * resist;
     }
     this.events.push({
+      type: 'hitEffect',
+      x: e.x,
+      y: e.def.h * 0.52,
+      z: e.z,
+      crit,
+      kx,
+      kz,
+    });
+    this.events.push({
       type: 'dmgText',
       x: e.x,
       y: e.def.h * 0.85,
@@ -504,7 +519,7 @@ export class GameSim {
       throttleMs: crit ? 70 : 55,
     });
     if (crit) {
-      this.events.push({ type: 'burst', x: e.x, y: 1.0, z: e.z, color: 0xffd252, count: 6, speed: 5.5 });
+      this.events.push({ type: 'shake', intensity: e.boss ? 0.20 : 0.11, duration: 0.09 });
     }
     if (e.hp <= 0) this._killEnemy(e);
   }
@@ -514,13 +529,12 @@ export class GameSim {
     this.kills++;
     this.events.push({ type: 'sfx', name: 'enemy_die', vol: 0.38, throttleMs: 85 });
     this.events.push({
-      type: 'burst',
+      type: 'deathEffect',
       x: e.x,
-      y: 1.0,
       z: e.z,
-      color: e.boss ? 0xc86aff : (e.miniBoss ? 0xffbb44 : 0xff5555),
-      count: e.boss ? 36 : (e.miniBoss ? 24 : 8),
-      speed: e.boss ? 10 : 5.5,
+      boss: !!e.boss,
+      miniBoss: !!e.miniBoss,
+      elite: !!e.def.elite,
     });
 
     if (e.boss) {
@@ -633,7 +647,17 @@ export class GameSim {
             this._hurtEnemy(e, dmg, st.kb, nx, nz);
           }
         }
-        this.events.push({ type: 'slash', x: p.x, z: p.z, ang: a, r: R, arc: st.arc * area, color: def.color, dur: def.kind === 'sweep' ? 0.26 : 0.21 });
+        this.events.push({
+          type: 'slash',
+          x: p.x,
+          z: p.z,
+          ang: a,
+          r: R,
+          arc: st.arc * area,
+          color: def.color,
+          dur: def.kind === 'sweep' ? 0.26 : 0.22,
+          isWave: def.kind === 'arc',
+        });
         this.events.push({ type: 'sfx', name: def.sfx, vol: 0.62, throttleMs: 110 });
         break;
       }
@@ -859,9 +883,8 @@ export class GameSim {
             tickT: 0.25,
             warn: false,
           });
-          this.events.push({ type: 'ring', x: b.x, z: b.z, maxR: b.blastR, color: 0xff6b22, duration: 0.35 });
-          this.events.push({ type: 'burst', x: b.x, y: 0.8, z: b.z, color: 0xff8828, count: 14, speed: 6 });
-          this.events.push({ type: 'vfxLight', x: b.x, y: 1.5, z: b.z, color: 0xff6b22, intensity: 22, dur: 0.32 });
+          this.events.push({ type: 'fireExplosion', x: b.x, z: b.z, r: b.blastR });
+          this.events.push({ type: 'shake', intensity: 0.24, duration: 0.16 });
           this.bullets.splice(i, 1);
         }
         continue;
