@@ -948,6 +948,15 @@ export class GameSim {
       if (e.boss) spd = this._updateBoss(e, dt, spd);
 
       const d2 = dist2(p.x, p.z, e.x, e.z);
+      // Vampire Survivors-style straggler relocation on the huge 104u island so hordes stay intense while roaming!
+      if (!e.boss && !e.miniBoss && !e.def.elite && !this.bossArena && d2 > 46 * 46) {
+        const wrapA = p.aim + (Math.random() - 0.5) * 2.2;
+        const wrapR = rnd(20, 27);
+        const wp = this.worldResolve(p.x + Math.cos(wrapA) * wrapR, p.z + Math.sin(wrapA) * wrapR, e.def.r);
+        e.x = wp.x;
+        e.z = wp.z;
+        continue;
+      }
       const d = Math.sqrt(d2) || 0.01;
       let dx = (p.x - e.x) / d;
       let dz = (p.z - e.z) / d;

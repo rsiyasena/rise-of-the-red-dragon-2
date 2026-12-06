@@ -36,6 +36,20 @@ export class TextureLibrary {
     this._makeSail();
     this._makeBamboo();
     this._makeCrate();
+    this._makeMeadowGrass();
+    this._makeCobbleRoad();
+    this._makeVillageDirt();
+    this._makePlasterWall();
+    this._makeWindowGlow();
+    this._makeFortressStone();
+    this._makeAwningStripe();
+    this._makeBannerRed();
+    this._makeBarrelWood();
+    this._makeCanopy('sakura_canopy', ['#7a2540', '#b84266', '#e6789c', '#ffadc8', '#ffe4ee'], 71);
+    this._makeCanopy('pine_canopy', ['#163426', '#245234', '#387644', '#5ca054', '#92c86a'], 109);
+    this._makeCanopy('juniper_canopy', ['#1d3b38', '#2c5950', '#447b69', '#6aa084', '#9bc6a2'], 157);
+    this._makeCanopy('bamboo_leaf', ['#1c4424', '#2e6c34', '#4e9644', '#7cc05a', '#b6df7e'], 211);
+    this._makeBronze();
   }
 
   _makeSand(name, base, dark, light, pebble, strength) {
@@ -283,6 +297,240 @@ export class TextureLibrary {
       }
     }
     this._reg('crate', pc.toTexture({ repeat: false }), normalMapFromHeight(h, S, S, 2.0));
+  }
+
+  _makeMeadowGrass() {
+    const S = 64;
+    const pc = new PixelCanvas(S, S);
+    const h = new Float32Array(S * S);
+    const R = ['#274d2c', '#386b38', '#528c42', '#77ad4d', '#a4c864'];
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const n = fbm2(x * 0.12 + 4.3, y * 0.12 + 1.9, 3);
+        const tuft = hash2(x * 1.9 + 3, y * 2.3 + 7);
+        const stripe = Math.sin((x + y * 0.6) * 0.25) * 0.08;
+        const v = clamp(n * 0.72 + tuft * 0.22 + stripe, 0, 1);
+        let col = v < 0.25 ? R[0] : v < 0.5 ? R[1] : v < 0.76 ? R[2] : v < 0.91 ? R[3] : R[4];
+        if (tuft > 0.965) col = '#e6e89e'; // tiny clover/sun glint
+        pc.set(x, y, col);
+        h[y * S + x] = v * 0.7 + (tuft > 0.8 ? 0.25 : 0);
+      }
+    }
+    this._reg('meadow_grass', pc.toTexture({ repeat: true }), normalMapFromHeight(h, S, S, 1.5));
+  }
+
+  _makeCobbleRoad() {
+    const S = 64;
+    const pc = new PixelCanvas(S, S);
+    const h = new Float32Array(S * S);
+    const stones = ['#6b6963', '#7f7c73', '#5c5b57', '#8f897c', '#746e66'];
+    for (let y = 0; y < S; y++) {
+      const row = Math.floor(y / 8);
+      const oy = y % 8;
+      for (let x = 0; x < S; x++) {
+        const shift = (row % 2) * 5 + (row % 3) * 2;
+        const colIdx = Math.floor((x + shift) / 10);
+        const ox = (x + shift) % 10;
+        const seam = ox === 0 || oy === 0 || (ox === 9 && oy === 7);
+        const id = colIdx * 31 + row * 17;
+        if (seam) {
+          const moss = hash2(x * 0.5, y * 0.5) > 0.66;
+          pc.set(x, y, moss ? '#3e5e38' : '#2d2b28');
+          h[y * S + x] = 0.08;
+        } else {
+          const base = stones[Math.floor(hash2(id, 4) * stones.length)];
+          const hi = (ox <= 2 || oy <= 2) ? 0.26 : 0;
+          const lo = (ox >= 8 || oy >= 6) ? 0.3 : 0;
+          let c = mixColor(base, '#b5ae9d', hi + hash2(x, y) * 0.14);
+          if (lo > 0) c = mixColor(c, '#383632', lo);
+          pc.set(x, y, c);
+          h[y * S + x] = 0.58 + hi * 0.9 - lo * 0.5;
+        }
+      }
+    }
+    this._reg('cobble_road', pc.toTexture({ repeat: true }), normalMapFromHeight(h, S, S, 2.4));
+  }
+
+  _makeVillageDirt() {
+    const S = 64;
+    const pc = new PixelCanvas(S, S);
+    const h = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const n = fbm2(x * 0.14 + 9.2, y * 0.14 + 2.4, 3);
+        const speck = hash2(x * 2.1 + 13, y * 1.7 + 5);
+        let col = mixColor('#6f5038', '#9c7652', clamp(n * 0.78 + speck * 0.22, 0, 1));
+        if (speck > 0.94) col = '#bca07b';
+        else if (speck < 0.05) col = '#4a3425';
+        pc.set(x, y, col);
+        h[y * S + x] = n * 0.6 + speck * 0.3;
+      }
+    }
+    this._reg('village_dirt', pc.toTexture({ repeat: true }), normalMapFromHeight(h, S, S, 1.6));
+  }
+
+  _makePlasterWall() {
+    const S = 32;
+    const pc = new PixelCanvas(S, S);
+    const h = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const beam = x < 3 || x > 28 || y < 3 || y > 28 || y === 15 || y === 16;
+        const n = hash2(x * 1.3, y * 1.3);
+        if (beam) {
+          pc.set(x, y, mixColor('#4a2018', '#6a2c20', n * 0.6));
+          h[y * S + x] = 0.92;
+        } else {
+          const stain = y > 22 ? 0.22 : 0;
+          pc.set(x, y, mixColor('#d8cab2', '#a8977e', clamp(n * 0.28 + stain, 0, 1)));
+          h[y * S + x] = 0.45 + n * 0.1;
+        }
+      }
+    }
+    this._reg('plaster_wall', pc.toTexture({ repeat: true }), normalMapFromHeight(h, S, S, 2.0));
+  }
+
+  _makeWindowGlow() {
+    const S = 16;
+    const pc = new PixelCanvas(S, S);
+    const em = new PixelCanvas(S, S);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const frame = x <= 1 || x >= 14 || y <= 1 || y >= 14 || x === 7 || x === 8 || y === 7 || y === 8;
+        if (frame) {
+          pc.set(x, y, '#3d1b14');
+          em.set(x, y, '#000000');
+        } else {
+          const warm = mixColor('#ff9d3b', '#fff0a6', 1 - Math.hypot(x - 7.5, y - 7.5) / 10);
+          pc.set(x, y, warm);
+          em.set(x, y, warm);
+        }
+      }
+    }
+    this._reg('window_glow', pc.toTexture({ repeat: false }), null, em.toTexture({ repeat: false }));
+  }
+
+  _makeFortressStone() {
+    const S = 32;
+    const pc = new PixelCanvas(S, S);
+    const h = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) {
+      const row = Math.floor(y / 8);
+      const oy = y % 8;
+      for (let x = 0; x < S; x++) {
+        const ox = (x + (row % 2) * 8) % 16;
+        const seam = oy === 0 || ox === 0;
+        const n = hash2(x + row * 5, y * 2);
+        if (seam) {
+          pc.set(x, y, n > 0.72 ? '#365236' : '#25262b');
+          h[y * S + x] = 0.1;
+        } else {
+          const base = mixColor('#4a4e58', '#6f7480', hash2(Math.floor((x + (row % 2) * 8) / 16), row));
+          const col = mixColor(base, '#8a8e98', oy === 1 ? 0.35 : n * 0.2);
+          pc.set(x, y, col);
+          h[y * S + x] = oy === 1 ? 0.9 : 0.72;
+        }
+      }
+    }
+    this._reg('fortress_stone', pc.toTexture({ repeat: true }), normalMapFromHeight(h, S, S, 2.6));
+  }
+
+  _makeAwningStripe() {
+    const S = 32;
+    const pc = new PixelCanvas(S, S);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const stripe = Math.floor(x / 4) % 2 === 0;
+        const fold = Math.sin((x / 4) * Math.PI) * 0.15;
+        const col = stripe
+          ? mixColor('#a62228', '#d4363c', clamp(0.5 + fold, 0, 1))
+          : mixColor('#d8c49a', '#f2e4c2', clamp(0.5 + fold, 0, 1));
+        pc.set(x, y, y >= 28 ? '#dfb660' : col);
+      }
+    }
+    this._reg('awning_stripe', pc.toTexture({ repeat: true }));
+  }
+
+  _makeBannerRed() {
+    const W = 16, H = 32;
+    const pc = new PixelCanvas(W, H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const border = x === 0 || x === W - 1 || y === 0 || y === H - 1;
+        const emblem = Math.hypot(x - 7.5, y - 12) < 4.2 && Math.hypot(x - 7.5, y - 12) > 2.0;
+        const tail = y > 26 && Math.abs(x - 7.5) < (y - 26) * 1.1;
+        if (tail) { pc.set(x, y, [0, 0, 0, 0]); continue; }
+        pc.set(x, y, (border || emblem) ? '#f2cc68' : mixColor('#8e1820', '#c82832', 1 - y / H));
+      }
+    }
+    this._reg('banner_red', pc.toTexture({ repeat: false }));
+  }
+
+  _makeBarrelWood() {
+    const S = 16;
+    const pc = new PixelCanvas(S, S);
+    const h = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) {
+      const hoop = y === 3 || y === 4 || y === 11 || y === 12;
+      for (let x = 0; x < S; x++) {
+        const stave = x % 4 === 0;
+        if (hoop) {
+          pc.set(x, y, '#383840');
+          h[y * S + x] = 0.95;
+        } else {
+          pc.set(x, y, stave ? '#3b2416' : mixColor('#664128', '#8a5a38', hash2(x, y) * 0.6));
+          h[y * S + x] = stave ? 0.25 : 0.65;
+        }
+      }
+    }
+    this._reg('barrel_wood', pc.toTexture({ repeat: true }), normalMapFromHeight(h, S, S, 2.0));
+  }
+
+  /** Lumina-style alpha-tested pixel leaf cluster card (32x32) for broadleaf Sakura, Pine, Juniper & Bamboo canopies */
+  _makeCanopy(name, ramp, seed) {
+    const S = 32;
+    const pc = new PixelCanvas(S, S);
+    const blobs = [];
+    for (let i = 0; i < 18; i++) {
+      const a = hash2(i + seed, 1) * Math.PI * 2;
+      const d = Math.sqrt(hash2(i + seed, 2)) * 9.5;
+      blobs.push({
+        cx: 15.5 + Math.cos(a) * d,
+        cy: 15.5 + Math.sin(a) * d * 0.88,
+        r: 3.4 + hash2(i + seed, 3) * 3.8,
+      });
+    }
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        let hit = false;
+        for (const b of blobs) {
+          if (Math.hypot(x - b.cx, y - b.cy) <= b.r) { hit = true; break; }
+        }
+        if (!hit) continue;
+        // Spherical cluster shading: upper-left sunlit, lower-right deep shade + crisp leaf dither
+        const ny = 1 - y / S;
+        const nx = 1 - x / S;
+        const lit = clamp(ny * 0.68 + nx * 0.28 + (hash2(x * 1.7 + seed, y * 1.9) - 0.5) * 0.34, 0, 1);
+        const idx = Math.min(ramp.length - 1, Math.floor(lit * ramp.length));
+        pc.set(x, y, ramp[idx]);
+      }
+    }
+    this._reg(name, pc.toTexture({ repeat: false }));
+  }
+
+  _makeBronze() {
+    const S = 16;
+    const pc = new PixelCanvas(S, S);
+    const h = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const n = hash2(x * 1.4, y * 1.4);
+        const pat = n > 0.82 ? '#3e7266' : mixColor('#44382c', '#7c6244', n);
+        pc.set(x, y, pat);
+        h[y * S + x] = 0.5 + n * 0.4;
+      }
+    }
+    this._reg('bronze_metal', pc.toTexture({ repeat: true }), normalMapFromHeight(h, S, S, 1.8));
   }
 
   get(name) { return this._textures.get(name) || null; }

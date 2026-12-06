@@ -978,6 +978,158 @@ function paintGrassTuft(seed = 11, withFlowers = false) {
   return makeTex(pc);
 }
 
+/** Lumina PropSprites: Tall Coastal Meadow Grass (16x24) with sunlit golden seed tips */
+function paintGrassTall(seed = 43) {
+  const W = 16, H = 24;
+  const pc = new PixelCanvas(W, H);
+  const rng = new RNG(seed);
+  const G = ['#22482c', '#356c38', '#529446', '#84ba54', '#bad870', '#e8df8e'];
+  for (let i = 0; i < 13; i++) {
+    const u = (i / 12) * 2 - 1;
+    const bx = Math.round(7.5 + u * 4.2);
+    const bh = Math.round((20 - Math.abs(u) * 7.5) * rng.range(0.75, 1.06));
+    const lean = u * rng.range(2.6, 4.8) + rng.range(-0.9, 0.9);
+    for (let k = 0; k <= bh; k++) {
+      const t = k / Math.max(1, bh);
+      const x = Math.round(bx + lean * t * t);
+      const y = H - 1 - k;
+      const s = t < 0.2 ? 0 : t < 0.45 ? 1 : t < 0.72 ? 2 : t < 0.9 ? 3 : 4;
+      pc.set(x, y, G[s]);
+    }
+    if (bh >= 16) {
+      const tx = Math.round(bx + lean);
+      const ty = H - 1 - bh;
+      pc.set(tx, ty, G[5]); pc.set(tx, ty + 1, G[5]);
+    }
+  }
+  return makeTex(pc);
+}
+
+/** Lumina PropSprites: Multi-Color Wildflower Clump (16x16 x 4 frames: crimson, gold, jasmine, coastal blue) */
+function paintFlowerStrip() {
+  const fw = 16, fh = 16, frames = 4;
+  const pc = new PixelCanvas(fw * frames, fh);
+  const palettes = [
+    ['#a61c28', '#eb4248', '#ff9e90', '#ffe678'],
+    ['#b86812', '#f2aa28', '#ffe468', '#fff8c8'],
+    ['#98a6b2', '#dde6ee', '#ffffff', '#ffe066'],
+    ['#224a9c', '#4888e8', '#98ccff', '#fff29c'],
+  ];
+  const G = ['#26502e', '#3e7a3c', '#6ab04c'];
+  for (let f = 0; f < frames; f++) {
+    const ox = f * fw;
+    const P = palettes[f];
+    const stems = [[4, 7], [8, 5], [12, 8], [6, 10]];
+    for (const [sx, topY] of stems) {
+      for (let y = fh - 1; y >= topY; y--) {
+        const lean = y < topY + 3 ? (sx < 8 ? -1 : 1) : 0;
+        pc.set(ox + sx + lean, y, y > fh - 4 ? G[0] : G[1]);
+      }
+      pc.set(ox + sx - 1, fh - 3, G[2]); pc.set(ox + sx + 1, fh - 2, G[2]);
+      const hx = sx + (sx < 8 ? -1 : 1);
+      pc.set(ox + hx, topY, P[3]);
+      pc.set(ox + hx - 1, topY, P[1]); pc.set(ox + hx + 1, topY, P[1]);
+      pc.set(ox + hx, topY - 1, P[2]); pc.set(ox + hx, topY + 1, P[0]);
+    }
+  }
+  return { texture: makeTex(pc), frames, fw, fh };
+}
+
+/** Lumina PropSprites: Woodland Fern & Flowering Coastal Bush (20x16) */
+function paintFernBush() {
+  const W = 20, H = 16;
+  const pc = new PixelCanvas(W, H);
+  const G = ['#193824', '#285832', '#3f8040', '#68ab4e', '#a4d468'];
+  const fronds = [[-7, 6], [-5, 4], [0, 3], [5, 4], [7, 6]];
+  for (const [lx, topY] of fronds) {
+    const steps = H - 1 - topY;
+    for (let k = 0; k <= steps; k++) {
+      const t = k / Math.max(1, steps);
+      const x = Math.round(10 + lx * t * t);
+      const y = H - 1 - k;
+      const s = t < 0.25 ? 0 : t < 0.55 ? 1 : t < 0.8 ? 2 : 3;
+      pc.set(x, y, G[s]);
+      if (k > 2 && k < steps - 1 && k % 2 === 0) {
+        pc.set(x - 1, y, G[Math.min(4, s + 1)]);
+        pc.set(x + 1, y, G[Math.min(4, s + 1)]);
+      }
+    }
+  }
+  for (let x = 6; x <= 14; x++) { pc.set(x, H - 1, G[0]); pc.set(x, H - 2, G[1]); }
+  return makeTex(pc);
+}
+
+/** Lumina PropSprites: Lotus Pond Reeds & Cattails (16x24) */
+function paintReeds() {
+  const W = 16, H = 24;
+  const pc = new PixelCanvas(W, H);
+  const G = ['#1b4230', '#2c6642', '#4c9254', '#7cc06c'];
+  const stalks = [[3, 6, false], [6, 3, true], [9, 5, false], [12, 4, true], [14, 9, false]];
+  for (const [sx, ty, hasHead] of stalks) {
+    for (let y = H - 1; y >= ty; y--) {
+      const bend = y < ty + 5 ? (sx < 8 ? -1 : 1) : 0;
+      pc.set(sx + bend, y, y > H - 6 ? G[0] : y > ty + 5 ? G[1] : G[2]);
+    }
+    if (hasHead) {
+      const hx = sx + (sx < 8 ? -1 : 1);
+      for (let y = ty + 1; y <= ty + 5; y++) {
+        pc.set(hx, y, y === ty + 1 ? '#8a5230' : '#583018');
+        pc.set(hx + 1, y, '#6e3c20');
+      }
+    }
+  }
+  return makeTex(pc);
+}
+
+/** Floating Jade Lily Pad & Pink Lotus Blossom (24x24) */
+function paintLotusPad(withFlower = true) {
+  const S = 24;
+  const pc = new PixelCanvas(S, S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const dx = x - 11.5, dy = y - 11.5;
+      const r = Math.hypot(dx, dy);
+      const a = Math.atan2(dy, dx);
+      if (r > 9.5 || (a > 0.25 && a < 0.72 && r > 1.5)) continue;
+      const rim = r > 8.2;
+      const vein = Math.abs(Math.sin(a * 6)) < 0.08 && r > 2;
+      pc.set(x, y, rim ? '#1a5638' : vein ? '#6ac070' : (r < 4 ? '#4ea65a' : '#2e7d48'));
+    }
+  }
+  if (withFlower) {
+    const petals = [[0, -3], [3, -1], [2, 3], [-2, 3], [-3, -1]];
+    for (const [px, py] of petals) {
+      pc.set(11 + px, 11 + py, '#ff8eb8');
+      pc.set(12 + px, 11 + py, '#ffc4dc');
+      pc.set(11 + px, 12 + py, '#e0588c');
+    }
+    pc.set(11, 11, '#ffe468'); pc.set(12, 11, '#fff6b0');
+  }
+  return makeTex(pc);
+}
+
+/** Living Critter: 2-Frame Flapping Coastal Seagull (24x12 x 2) */
+function paintSeagull() {
+  const fw = 24, fh = 12, frames = 2;
+  const pc = new PixelCanvas(fw * frames, fh);
+  for (let f = 0; f < frames; f++) {
+    const ox = f * fw;
+    for (let x = 9; x <= 14; x++) { pc.set(ox + x, 6, '#ffffff'); pc.set(ox + x, 7, '#cfdce6'); }
+    pc.set(ox + 15, 6, '#f4b842');
+    for (let dx = 1; dx <= 8; dx++) {
+      const wy = f === 0
+        ? Math.round(6 - Math.sin((dx / 8) * Math.PI * 0.85) * 4.5)
+        : Math.round(6 + Math.sin((dx / 8) * Math.PI * 0.85) * 3.2);
+      const col = dx >= 6 ? '#3a4858' : '#eef4fa';
+      pc.set(ox + 11 - dx, wy, col);
+      pc.set(ox + 12 + dx, wy, col);
+      pc.set(ox + 11 - dx, wy + 1, '#b8c8d8');
+      pc.set(ox + 12 + dx, wy + 1, '#b8c8d8');
+    }
+  }
+  return { texture: makeTex(pc), frames, fw, fh };
+}
+
 /**
  * Shared procedural Lumina-style FX, Flame, Particle & Foliage Texture Bank.
  */
@@ -1033,6 +1185,13 @@ export class FxAtlas {
     this.petal = paintPetal();
     this.grassTuft = paintGrassTuft(11, false);
     this.grassFlowers = paintGrassTuft(29, true);
+    this.grassTall = paintGrassTall(43);
+    this.flowerStrip = paintFlowerStrip();
+    this.fernBush = paintFernBush();
+    this.reeds = paintReeds();
+    this.lotusPad = paintLotusPad(true);
+    this.lilyPad = paintLotusPad(false);
+    this.seagull = paintSeagull();
   }
 
   dispose() {

@@ -9,7 +9,7 @@ const MOODS = [
     top: 0x24346c, horizon: 0xf49d64, bottom: 0x69425a,
     sun: 0xffb86c, sunI: 3.6, sunDir: [0.68, 0.42, -0.60],
     hemiSky: 0x7c86d6, hemiGround: 0x8a583e, hemiI: 1.35,
-    fog: 0xd98a62, fogDensity: 0.0068,
+    fog: 0xd98a62, fogDensity: 0.0044,
     exposure: 1.08, lanternMul: 0.9,
   },
   // 1: Crimson Dusk — lanterns blaze! (3:30 - 6:30)
@@ -18,7 +18,7 @@ const MOODS = [
     top: 0x161a4a, horizon: 0xc85458, bottom: 0x2c1b3d,
     sun: 0xff7048, sunI: 2.2, sunDir: [0.78, 0.25, -0.57],
     hemiSky: 0x5c5ab2, hemiGround: 0x4b2838, hemiI: 1.25,
-    fog: 0x623656, fogDensity: 0.0085,
+    fog: 0x623656, fogDensity: 0.0056,
     exposure: 1.15, lanternMul: 1.55,
   },
   // 2: Moonlit Midnight Reef (6:30 - Boss)
@@ -27,7 +27,7 @@ const MOODS = [
     top: 0x070c22, horizon: 0x1d3464, bottom: 0x0b1530,
     sun: 0x8bb0ff, sunI: 1.65, sunDir: [-0.48, 0.62, -0.62],
     hemiSky: 0x3b62be, hemiGround: 0x18203a, hemiI: 1.28,
-    fog: 0x182b52, fogDensity: 0.0095,
+    fog: 0x182b52, fogDensity: 0.0064,
     exposure: 1.24, lanternMul: 2.1,
   },
   // 3: Black Fang Typhoon Storm (Boss Arena)
@@ -36,7 +36,7 @@ const MOODS = [
     top: 0x090518, horizon: 0x341c4e, bottom: 0x140822,
     sun: 0xb68aff, sunI: 1.85, sunDir: [-0.32, 0.72, -0.62],
     hemiSky: 0x6244b8, hemiGround: 0x26122c, hemiI: 1.35,
-    fog: 0x241338, fogDensity: 0.0105,
+    fog: 0x241338, fogDensity: 0.0072,
     exposure: 1.22, lanternMul: 2.35,
   },
 ];
@@ -94,7 +94,7 @@ export class LightingSystem {
     skyCol = skyCol.add(this._uSunCol.mul(sunHalo));
     skyMat.colorNode = vec4(skyCol, float(1.0));
 
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(210, 24, 16), skyMat);
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(360, 24, 16), skyMat);
     this.sky.frustumCulled = false;
     this.scene.add(this.sky);
 

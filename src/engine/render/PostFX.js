@@ -85,8 +85,8 @@ export class PostFX {
     const vig = smoothstep(0.36, 0.88, rad);
     col = col.mul(float(1.0).sub(vig.mul(this.uVignette)));
 
-    const hurtEdge = smoothstep(0.22, 0.78, rad).mul(this.uHurt);
-    col = mix(col, vec3(0.92, 0.08, 0.08), clamp(hurtEdge, 0.0, 0.78));
+    const hurtEdge = smoothstep(0.48, 0.86, rad).mul(this.uHurt);
+    col = mix(col, vec3(0.92, 0.08, 0.10), clamp(hurtEdge, 0.0, 0.42));
 
     // 5. Ultra-subtle tactile film grain
     const grainSeed = dot(screenUv.mul(vec2(1280.0, 720.0)).add(this.uTime.mul(17.3)), vec2(12.9898, 78.233));

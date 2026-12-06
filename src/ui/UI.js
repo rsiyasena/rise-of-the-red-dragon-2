@@ -1,4 +1,5 @@
-import { HEROES, WEAPONS, PASSIVES, BAL } from '../game/data.js';
+import { HEROES, WEAPONS, PASSIVES } from '../game/data.js';
+import { getIslandShoreRadius } from '../engine/world/DioramaWorld.js';
 import { getIconUrl, iconImgHtml } from './IconBank.js';
 
 const $ = (id) => document.getElementById(id);
@@ -339,7 +340,7 @@ export class GameUI {
     const ctx = this._mapCtx;
     if (!ctx) return;
     const W = 148, H = 148, cx = W / 2, cy = H / 2, R = 68;
-    const scale = 1.85; // pixels per world unit (shows ~36u radius around player!)
+    const scale = 1.15; // pixels per world unit (shows ~58u radius across the 104u multi-district island!)
     const p = sim.player;
 
     ctx.clearRect(0, 0, W, H);
@@ -350,7 +351,7 @@ export class GameUI {
     ctx.clip();
 
     // Dark sea backdrop
-    ctx.fillStyle = '#09111f';
+    ctx.fillStyle = '#081222';
     ctx.fillRect(0, 0, W, H);
 
     // Rotate map relative to camera yaw so "up" on minimap always matches screen-up!
@@ -362,21 +363,64 @@ export class GameUI {
       return [cx + dx * cosY - dz * sinY, cy + dx * sinY + dz * cosY];
     };
 
-    // Island shoreline circle (world origin 0,0 radius 36)
-    const [ix, iy] = toMap(0, 0);
+    // Sculpted organic 104u island coastline polygon
     ctx.beginPath();
-    ctx.arc(ix, iy, 36 * scale, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(48, 39, 30, 0.72)';
+    const steps = 48;
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      const sr = getIslandShoreRadius(a);
+      const [sx, sy] = toMap(Math.cos(a) * sr, Math.sin(a) * sr);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(42, 62, 42, 0.78)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(72, 200, 190, 0.45)';
+    ctx.strokeStyle = 'rgba(84, 212, 198, 0.55)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Central granite plaza marker
+    // 4 Cardinal Stone Roads connecting the districts
+    ctx.strokeStyle = 'rgba(132, 126, 114, 0.45)';
+    ctx.lineWidth = 4;
+    const drawSeg = (x0, z0, x1, z1) => {
+      const [ax, ay] = toMap(x0, z0);
+      const [bx, by] = toMap(x1, z1);
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    };
+    drawSeg(0, -66, 0, 96);
+    drawSeg(-68, -4, 48, -4);
+
+    // Twin Southern Pirate Piers
+    ctx.strokeStyle = 'rgba(156, 110, 68, 0.8)';
+    ctx.lineWidth = 4;
+    drawSeg(-12, 95, -12, 120);
+    drawSeg(12, 95, 12, 120);
+
+    // Central Dragon Altar Plaza
+    const [ix, iy] = toMap(0, 0);
     ctx.beginPath();
-    ctx.arc(ix, iy, 12.5 * scale, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(110, 105, 96, 0.32)';
+    ctx.arc(ix, iy, 15 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(128, 124, 114, 0.52)';
     ctx.fill();
+
+    // Eastern Sacred Jade Lotus Pond
+    const [lpx, lpy] = toMap(58, -6);
+    ctx.beginPath();
+    ctx.arc(lpx, lpy, 12.2 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(34, 154, 148, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(196, 56, 60, 0.85)';
+    ctx.lineWidth = 2.5;
+    drawSeg(45, -6, 71, -6);
+
+    // Northern Pagoda Shrine & Western Sea-Fortress district markers
+    const [shx, shy] = toMap(0, -68);
+    ctx.fillStyle = 'rgba(208, 62, 68, 0.8)';
+    ctx.fillRect(shx - 5, shy - 4, 10, 8);
+    const [fx, fy] = toMap(-68, -10);
+    ctx.fillStyle = 'rgba(138, 142, 156, 0.78)';
+    ctx.beginPath(); ctx.arc(fx, fy, 5, 0, Math.PI * 2); ctx.fill();
 
     // Boss Typhoon Storm Arena Ring
     if (sim.bossArena) {
