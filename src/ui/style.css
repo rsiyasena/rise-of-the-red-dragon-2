@@ -194,10 +194,12 @@ body.in-game #sys-strip {
 .hero-title { font-size: 12px; color: var(--gold); font-style: italic; }
 .hero-desc { font-size: 13px; color: #ccbba2; line-height: 1.32; min-height: 44px; }
 .hero-weapon-tag {
+  display: inline-flex; align-items: center; gap: 6px;
   font-family: var(--font-display); font-size: 11px; letter-spacing: 0.06em;
   color: #fff2d2; background: rgba(184, 37, 45, 0.45);
-  border: 1px solid rgba(223, 182, 96, 0.4); padding: 3px 9px; margin-top: 2px;
+  border: 1px solid rgba(223, 182, 96, 0.4); padding: 3px 10px; margin-top: 2px;
 }
+.tag-ico { width: 18px; height: 18px; image-rendering: pixelated; }
 .hero-note { font-size: 12px; color: var(--jade); font-weight: 600; white-space: nowrap; }
 .select-actions { display: flex; justify-content: center; gap: 16px; }
 
@@ -232,15 +234,10 @@ body.in-game #sys-strip {
   color: #fff; text-shadow: var(--stroke-shadow);
 }
 .mb-stat { display: inline-flex; align-items: center; gap: 6px; }
-.mb-ico {
-  width: 22px; height: 22px; border-radius: 50%;
-  display: grid; place-items: center;
-  font-family: var(--font-brush); font-size: 14px; font-weight: 400;
-  border: 1.5px solid #000; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+.mb-stat-ico {
+  width: 24px; height: 24px; image-rendering: pixelated;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.9));
 }
-.mb-ico.clock { background: linear-gradient(135deg, #f3e4c6, #b89f72); color: #1a100c; }
-.mb-ico.pearl { background: linear-gradient(135deg, #ffe270, #d4941e); color: #2b1504; }
-.mb-ico.skull { background: linear-gradient(135deg, #ff545e, #8f161e); color: #fff; }
 
 /* Stacked Megabonk Dual Bars (Dash Cyan over HP Crimson) + Hero Portrait */
 .mb-bars-wrap {
@@ -281,18 +278,18 @@ body.in-game #sys-strip {
 }
 .mb-icon-row { display: flex; gap: 6px; min-height: 0; }
 .mb-slot {
-  position: relative; width: 40px; height: 42px;
+  position: relative; width: 42px; height: 44px;
   background: linear-gradient(180deg, rgba(30, 14, 19, 0.92), rgba(12, 7, 11, 0.95));
   border: 1.5px solid var(--gold);
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.8);
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-  padding-top: 2px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding-bottom: 4px; pointer-events: auto;
 }
 .mb-slot.weapon { border-color: #f0545c; }
 .mb-slot.passive { border-color: #46e8c4; }
-.mb-slot-ch {
-  font-family: var(--font-brush); font-size: 22px; line-height: 1;
-  color: var(--gold-bright); text-shadow: 0 2px 4px #000;
+.slot-ico {
+  width: 32px; height: 32px; image-rendering: pixelated;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.9));
 }
 .mb-slot-lvl {
   position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%);
@@ -423,21 +420,43 @@ body.in-game #sys-strip {
 }
 .mb-tray:empty { display: none; }
 .mb-medallion {
-  position: relative; width: 38px; height: 38px; border-radius: 6px;
-  background: radial-gradient(circle at 35% 30%, rgba(248, 220, 148, 0.22), rgba(16, 9, 13, 0.95));
+  position: relative; width: 42px; height: 42px; border-radius: 6px;
+  background: radial-gradient(circle at 35% 30%, rgba(248, 220, 148, 0.2), rgba(14, 8, 12, 0.95));
   border: 1.5px solid var(--gold);
   display: grid; place-items: center;
-  font-family: var(--font-brush); font-size: 21px; color: var(--gold-bright);
-  text-shadow: 0 2px 5px #000;
+  pointer-events: auto; cursor: help;
 }
-.mb-medallion.weapon { border-color: #f2525c; box-shadow: inset 0 0 10px rgba(233, 56, 66, 0.3); }
-.mb-medallion.passive { border-color: #38e8c8; box-shadow: inset 0 0 10px rgba(56, 232, 200, 0.25); }
+.mb-medallion.weapon { border-color: #f2525c; box-shadow: inset 0 0 10px rgba(233, 56, 66, 0.28); }
+.mb-medallion.passive { border-color: #38e8c8; box-shadow: inset 0 0 10px rgba(56, 232, 200, 0.24); }
+.med-ico {
+  width: 32px; height: 32px; image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.9));
+}
 .mb-med-stack {
   position: absolute; right: -4px; bottom: -4px;
   font-family: var(--font-display); font-weight: 900; font-size: 10px;
   color: #fff; background: #140a0e; border: 1px solid var(--gold);
   padding: 0 4px; border-radius: 3px; line-height: 1.3;
   text-shadow: 0 1px 2px #000;
+}
+
+/* Crisp hover tooltip for both top-left slots & bottom-center medallions */
+.mb-medallion:hover::after, .mb-slot:hover::after {
+  content: attr(data-tip);
+  position: absolute; z-index: 80;
+  bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 240px;
+  padding: 6px 10px;
+  background: rgba(12, 7, 11, 0.96);
+  border: 1px solid var(--gold-bright);
+  color: var(--parchment);
+  font-family: var(--font-body); font-size: 13px; line-height: 1.3;
+  white-space: normal; text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+.mb-slot:hover::after {
+  bottom: auto; top: calc(100% + 8px); left: 0; transform: none; text-align: left;
 }
 
 /* Modals */
@@ -466,9 +485,13 @@ body.in-game #sys-strip {
   box-shadow: 0 0 24px rgba(248, 220, 148, 0.35);
 }
 .lv-seal {
-  width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center;
-  background: radial-gradient(circle, rgba(223, 182, 96, 0.25), rgba(18, 9, 12, 0.95));
-  border: 1px solid var(--gold); font-family: var(--font-brush); font-size: 28px; color: var(--gold-bright);
+  width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle, rgba(223, 182, 96, 0.28), rgba(18, 9, 12, 0.95));
+  border: 1.5px solid var(--gold);
+}
+.lv-ico {
+  width: 44px; height: 44px; image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.9));
 }
 .lv-tag { font-family: var(--font-display); font-size: 10px; letter-spacing: 0.14em; color: var(--jade); text-transform: uppercase; }
 .lv-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; }

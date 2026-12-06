@@ -1,4 +1,5 @@
 import { HEROES, WEAPONS, PASSIVES, BAL } from '../game/data.js';
+import { getIconUrl, iconImgHtml } from './IconBank.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,6 +29,13 @@ export class GameUI {
 
     this._wireButtons();
     this._renderHeroCards();
+    this._initStatIcons();
+  }
+
+  _initStatIcons() {
+    const c = $('ico-clock'); if (c) c.src = getIconUrl('stat_clock');
+    const p = $('ico-pearl'); if (p) p.src = getIconUrl('stat_pearl');
+    const k = $('ico-kills'); if (k) k.src = getIconUrl('stat_kills');
   }
 
   _wireButtons() {
@@ -98,7 +106,7 @@ export class GameUI {
         <div class="hero-name">${h.name}</div>
         <div class="hero-title">${h.title}</div>
         <div class="hero-desc">${h.desc}</div>
-        <div class="hero-weapon-tag">${w.ch} ${w.name}</div>
+        <div class="hero-weapon-tag">${iconImgHtml(h.weapon, 'tag-ico', w.name)}<span>${w.name}</span></div>
         <div class="hero-note">${h.note} · HP ${h.hp}</div>
       `;
       card.addEventListener('click', () => {
@@ -151,8 +159,9 @@ export class GameUI {
     opts.forEach((o, i) => {
       const btn = document.createElement('button');
       btn.className = 'lv-card';
+      const iconId = o.kind === 'heal' ? 'heal' : o.id;
       btn.innerHTML = `
-        <div class="lv-seal">${o.ch}</div>
+        <div class="lv-seal">${iconImgHtml(iconId, 'lv-ico', o.name)}</div>
         <div class="lv-tag">${o.tag}</div>
         <div class="lv-name">${o.name}</div>
         <div class="lv-desc">${o.desc}</div>
@@ -298,13 +307,15 @@ export class GameUI {
 
       for (const w of p.weapons) {
         const d = WEAPONS[w.id];
-        wRow.insertAdjacentHTML('beforeend', `<div class="mb-slot weapon" title="${d.name}"><span class="mb-slot-ch">${d.ch}</span><span class="mb-slot-lvl">LVL ${w.lvl}</span></div>`);
-        tray.insertAdjacentHTML('beforeend', `<div class="mb-medallion weapon" title="${d.name} Lv.${w.lvl}">${d.ch}<span class="mb-med-stack">×${w.lvl}</span></div>`);
+        const tip = `${d.name} (Lv.${w.lvl}) — ${d.desc}`;
+        wRow.insertAdjacentHTML('beforeend', `<div class="mb-slot weapon" data-tip="${tip}">${iconImgHtml(w.id, 'slot-ico', d.name)}<span class="mb-slot-lvl">LVL ${w.lvl}</span></div>`);
+        tray.insertAdjacentHTML('beforeend', `<div class="mb-medallion weapon" data-tip="${tip}">${iconImgHtml(w.id, 'med-ico', d.name)}<span class="mb-med-stack">×${w.lvl}</span></div>`);
       }
       for (const ps of p.passives) {
         const d = PASSIVES[ps.id];
-        pRow.insertAdjacentHTML('beforeend', `<div class="mb-slot passive" title="${d.name}"><span class="mb-slot-ch">${d.ch}</span><span class="mb-slot-lvl">LVL ${ps.lvl}</span></div>`);
-        tray.insertAdjacentHTML('beforeend', `<div class="mb-medallion passive" title="${d.name} Lv.${ps.lvl}">${d.ch}<span class="mb-med-stack">×${ps.lvl}</span></div>`);
+        const tip = `${d.name} (Lv.${ps.lvl}) — ${d.desc}`;
+        pRow.insertAdjacentHTML('beforeend', `<div class="mb-slot passive" data-tip="${tip}">${iconImgHtml(ps.id, 'slot-ico', d.name)}<span class="mb-slot-lvl">LVL ${ps.lvl}</span></div>`);
+        tray.insertAdjacentHTML('beforeend', `<div class="mb-medallion passive" data-tip="${tip}">${iconImgHtml(ps.id, 'med-ico', d.name)}<span class="mb-med-stack">×${ps.lvl}</span></div>`);
       }
     }
 
