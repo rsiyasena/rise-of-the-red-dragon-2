@@ -76,6 +76,9 @@ _sharedQuadGeo.translate(0, 0.5, 0); // pivot at feet!
 const _sharedBlobGeo = new THREE.PlaneGeometry(1, 1);
 _sharedBlobGeo.rotateX(-Math.PI / 2);
 
+const _sharedSlimRingGeo = new THREE.RingGeometry(0.88, 1.0, 32);
+_sharedSlimRingGeo.rotateX(-Math.PI / 2);
+
 /**
  * Lit, shadow-casting HD-2D Pixel-Art Billboard Sprite built with TSL NodeMaterial
  * so it renders crisply in both WebGPU (WGSL) and WebGL2 (GLSL).
@@ -123,21 +126,21 @@ export class SpriteActor extends THREE.Group {
     this.blob.position.y = 0.04;
     this.add(this.blob);
 
-    // Optional glowing Boss / Elite Ground Foot Aura Ring for unmistakable dark-on-dark readability!
+    // Sleek Pixel-Art Arcane Rune Ground Ring (or slim translucent ring for Hero) — zero chunky solid torus!
     this.footRing = null;
     if (opts.bossRingHex) {
-      const ringGeo = new THREE.RingGeometry(0.76, 1.0, 28);
-      ringGeo.rotateX(-Math.PI / 2);
+      const useRuneTex = !!opts.ringTex;
       const ringMat = new THREE.MeshBasicNodeMaterial({
+        map: useRuneTex ? opts.ringTex : null,
         color: opts.bossRingHex,
         transparent: true,
-        opacity: opts.ringOpacity ?? 0.78,
+        opacity: opts.ringOpacity ?? (useRuneTex ? 0.56 : 0.42),
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
       });
-      this.footRing = new THREE.Mesh(ringGeo, ringMat);
-      const rw = this.height * 0.48;
+      this.footRing = new THREE.Mesh(useRuneTex ? _sharedBlobGeo : _sharedSlimRingGeo, ringMat);
+      const rw = this.height * (useRuneTex ? 0.96 : 0.48);
       this.footRing.scale.set(rw, 1, rw);
       this.footRing.position.y = 0.06;
       this.add(this.footRing);
@@ -167,9 +170,9 @@ export class SpriteActor extends THREE.Group {
       const lifted = sample.rgb.mul(this.brightness);
       const tinted = mix(lifted, this.uFlashColor, this.uFlash);
       mat.colorNode = tinted;
-      // Strong wrap-lit self-illumination (prevents back-lit billboard darkening when sun is behind -Z!)
-      const flashEm = this.uFlashColor.mul(this.uFlash.mul(1.85));
-      const auraEm = this.uAuraColor.mul(this.uAura.mul(0.85));
+      // Strong wrap-lit self-illumination + restrained rim aura (0.22 max so pixel armor/scales stay crisp!)
+      const flashEm = this.uFlashColor.mul(this.uFlash.mul(1.15));
+      const auraEm = this.uAuraColor.mul(this.uAura.mul(0.22));
       const spriteLift = lifted.mul(this.ambientLift);
       mat.emissiveNode = spriteLift.add(flashEm).add(auraEm);
     }

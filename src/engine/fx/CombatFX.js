@@ -25,7 +25,108 @@ const _quadUp = new THREE.PlaneGeometry(1, 1);
 _quadUp.translate(0, 0.5, 0);
 
 const _quadCenter = new THREE.PlaneGeometry(1, 1);
-const _unitSphere = new THREE.SphereGeometry(1, 10, 8);
+const _unitSphere = new THREE.SphereGeometry(1, 12, 10);
+const _beamRingGeo = new THREE.TorusGeometry(0.68, 0.11, 8, 22);
+_beamRingGeo.rotateY(Math.PI / 2);
+
+/**
+ * Crossed horizontal + vertical volumetric shaft geometry along +X (length 1, centered at x=0.5)
+ * so the Hyper-Beam has true 3D cylindrical volume from the 35-deg HD-2D diorama camera!
+ */
+function buildVolumetricBeamGeo() {
+  const g1 = new THREE.PlaneGeometry(1, 1);
+  g1.rotateX(-Math.PI / 2);
+  g1.translate(0.5, 0, 0);
+  const g2 = new THREE.PlaneGeometry(1, 1);
+  g2.translate(0.5, 0, 0);
+  const pos = new Float32Array(8 * 3);
+  const uvs = new Float32Array(8 * 2);
+  pos.set(g1.attributes.position.array, 0);
+  pos.set(g2.attributes.position.array, 12);
+  uvs.set(g1.attributes.uv.array, 0);
+  uvs.set(g2.attributes.uv.array, 8);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]);
+  g1.dispose();
+  g2.dispose();
+  return geo;
+}
+const _beamShaftGeo = buildVolumetricBeamGeo();
+
+/**
+ * AAA Pixel-Stepped Volumetric TSL Hyper-Beam Suite (pre-allocated at boot -> ZERO WebGPU stalls!):
+ * Pixel-quantized UV grid + 5-step Lumina energy ramp harmonizes seamlessly with pixel-art runes & sprites,
+ * while staying controlled below nuclear bloom whiteout so Black Fang's horned silhouette remains razor-sharp!
+ */
+function makeHyperBeamMaterials(uTime) {
+  const warnMat = new THREE.MeshBasicNodeMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  });
+  {
+    const pu = floor(uv().x.mul(52.0)).div(52.0);
+    const pv = floor(uv().y.mul(10.0)).div(10.0);
+    const dCenter = abs(pv.sub(0.5)).mul(2.0);
+    const core = smoothstep(float(0.32), float(0.05), dCenter);
+    const chevron = sin(pu.mul(36.0).sub(uTime.mul(22.0)).add(dCenter.mul(5.0))).mul(0.5).add(0.5);
+    const outer = smoothstep(float(0.95), float(0.2), dCenter).mul(chevron.mul(0.55).add(0.45));
+    const endFade = smoothstep(float(0.0), float(0.04), pu).mul(smoothstep(float(1.0), float(0.92), pu));
+    const pulse = sin(uTime.mul(18.0)).mul(0.18).add(0.82);
+    const col = mix(vec3(1.15, 0.16, 0.82), vec3(1.65, 1.25, 1.85), core);
+    warnMat.colorNode = vec4(col, outer.add(core.mul(0.7)).mul(endFade).mul(pulse).mul(0.72));
+  }
+
+  // Live Pixel-Stepped Volumetric Outer Plasma Mantle (quantized 48x14 pixel grid + 5-band Lumina ramp!)
+  const outerMat = new THREE.MeshBasicNodeMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  });
+  {
+    const pu = floor(uv().x.mul(48.0)).div(48.0);
+    const pv = floor(uv().y.mul(14.0)).div(14.0);
+    const wave1 = sin(pu.mul(18.0).sub(uTime.mul(26.0)).add(sin(pv.mul(10.0).add(uTime.mul(9.0))).mul(1.5)));
+    const wave2 = cos(pu.mul(32.0).sub(uTime.mul(38.0)).sub(pv.mul(14.0)));
+    const turb = wave1.mul(0.55).add(wave2.mul(0.45));
+    const dCenter = abs(pv.sub(0.5)).mul(2.0);
+    const edgeJitter = dCenter.add(turb.mul(0.18));
+    // Crisp stepped pixel intensity bands (0..1 quantized into 4 crisp steps!)
+    const rawBody = smoothstep(float(1.0), float(0.16), edgeJitter);
+    const stepped = floor(rawBody.mul(4.0)).div(4.0);
+    const filament = smoothstep(0.42, 0.72, turb.mul(0.5).add(0.5)).mul(smoothstep(float(0.92), float(0.14), dCenter));
+    const endFade = smoothstep(float(0.0), float(0.04), pu).mul(smoothstep(float(1.0), float(0.90), pu));
+    const col = mix(vec3(0.42, 0.08, 1.05), vec3(1.12, 0.34, 1.52), stepped.mul(0.65).add(filament.mul(0.35)));
+    outerMat.colorNode = vec4(col, stepped.mul(0.62).add(filament.mul(0.32)).mul(endFade));
+  }
+
+  // Live Pixel-Stepped Electric Core Ribbon (crackling cyan-white energy snake, controlled HDR!)
+  const coreMat = new THREE.MeshBasicNodeMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  });
+  {
+    const pu = floor(uv().x.mul(56.0)).div(56.0);
+    const pv = floor(uv().y.mul(12.0)).div(12.0);
+    const snake = sin(pu.mul(24.0).sub(uTime.mul(36.0))).mul(0.12)
+      .add(cos(pu.mul(44.0).sub(uTime.mul(52.0))).mul(0.05));
+    const dSnake = abs(pv.sub(0.5).sub(snake)).mul(2.0);
+    const hot = smoothstep(float(0.68), float(0.18), dSnake);
+    const ribbon = smoothstep(float(0.32), float(0.08), dSnake);
+    const endFade = smoothstep(float(0.0), float(0.03), pu).mul(smoothstep(float(1.0), float(0.93), pu));
+    const col = mix(vec3(0.55, 0.92, 1.42), vec3(1.48, 1.38, 1.62), ribbon);
+    coreMat.colorNode = vec4(col, hot.mul(0.84).mul(endFade));
+  }
+
+  const ringMat = new THREE.MeshBasicNodeMaterial({
+    color: 0xb65cff, transparent: true, opacity: 0.72, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const orbMat = new THREE.MeshBasicNodeMaterial({
+    color: 0xdcb4ff, transparent: true, opacity: 0.78, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const orbHaloMat = new THREE.MeshBasicNodeMaterial({
+    color: 0x8a2be2, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+
+  return { warnMat, outerMat, coreMat, ringMat, orbMat, orbHaloMat };
+}
 const _dummy = new THREE.Object3D();
 const _tmpCol = new THREE.Color();
 
@@ -327,11 +428,11 @@ export class CombatFX {
       bolt: new AnimQuadPool(this.group, atlas.stormBolt, 14, { flat: false, upPivot: true, additive: true, hdr: 2.05, renderOrder: 18 }),
       ring: new AnimQuadPool(this.group, atlas.dragonRing, 18, { flat: true, additive: true, hdr: 1.48, renderOrder: 11 }),
       slash: new AnimQuadPool(this.group, atlas.slashArc, 14, { flat: true, additive: true, hdr: 1.75, renderOrder: 14 }),
-      cleave: new AnimQuadPool(this.group, atlas.bruteCleave, 14, { flat: true, additive: true, hdr: 1.85, renderOrder: 14 }),
-      wave: new AnimQuadPool(this.group, atlas.waveArc, 14, { flat: true, additive: true, hdr: 1.75, renderOrder: 14 }),
-      impact: new AnimQuadPool(this.group, atlas.impactStar, 26, { flat: false, additive: true, hdr: 1.9, renderOrder: 17 }),
-      crit: new AnimQuadPool(this.group, atlas.critCross, 16, { flat: false, additive: true, hdr: 2.2, renderOrder: 18 }),
-      sigil: new AnimQuadPool(this.group, atlas.heroSigil, 10, { flat: true, additive: true, hdr: 1.65, renderOrder: 7 }),
+      cleave: new AnimQuadPool(this.group, atlas.bruteCleave, 14, { flat: true, additive: true, hdr: 1.32, renderOrder: 14 }),
+      wave: new AnimQuadPool(this.group, atlas.waveArc, 14, { flat: true, additive: true, hdr: 1.42, renderOrder: 14 }),
+      impact: new AnimQuadPool(this.group, atlas.impactStar, 26, { flat: false, additive: true, hdr: 1.65, renderOrder: 17 }),
+      crit: new AnimQuadPool(this.group, atlas.critCross, 16, { flat: false, additive: true, hdr: 1.85, renderOrder: 18 }),
+      sigil: new AnimQuadPool(this.group, atlas.heroSigil, 10, { flat: true, additive: true, hdr: 1.24, renderOrder: 7 }),
       crack: new AnimQuadPool(this.group, atlas.heroCrack, 12, { flat: true, additive: true, hdr: 1.55, renderOrder: 7 }),
       cyclone: new AnimQuadPool(this.group, atlas.heroCyclone, 10, { flat: true, additive: true, hdr: 1.65, renderOrder: 10 }),
       firePillar: new AnimQuadPool(this.group, atlas.firePillar, 14, { flat: false, upPivot: true, additive: false, hdr: 1.38, renderOrder: 15 }),
@@ -359,9 +460,7 @@ export class CombatFX {
       pearlGold: new THREE.MeshBasicNodeMaterial({ map: atlas.pearlGold.texture, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
       heal: new THREE.MeshBasicNodeMaterial({ map: atlas.pickupHeal.texture, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
       magnet: new THREE.MeshBasicNodeMaterial({ map: atlas.pickupMagnet.texture, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
-      beamWarn: new THREE.MeshBasicNodeMaterial({ color: 0xff3a88, transparent: true, opacity: 0.52, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
-      beamLive: new THREE.MeshBasicNodeMaterial({ color: 0xd86aff, transparent: true, opacity: 0.94, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
-      beamCore: new THREE.MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, opacity: 0.98, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+      ...makeHyperBeamMaterials(this.uTime),
     };
 
     // Pre-allocate Magma & Telegraph Pool slots (zero runtime shader compiles!)
@@ -397,6 +496,40 @@ export class CombatFX {
       mesh.visible = false;
       this.group.add(mesh);
       this._telegraphPool.push({ mesh, uProg, isVortex, inUse: false });
+    }
+
+    this._beamPool = [];
+    for (let i = 0; i < 2; i++) {
+      const grp = new THREE.Group();
+      const outerMesh = new THREE.Mesh(_beamShaftGeo, this._sharedMats.outerMat);
+      outerMesh.renderOrder = 15;
+      const coreMesh = new THREE.Mesh(_beamShaftGeo, this._sharedMats.coreMat);
+      coreMesh.renderOrder = 16;
+      const warnMesh = new THREE.Mesh(_quadFlat, this._sharedMats.warnMat);
+      warnMesh.renderOrder = 14;
+      const muzzleOrb = new THREE.Mesh(_unitSphere, this._sharedMats.orbMat);
+      muzzleOrb.renderOrder = 17;
+      const muzzleHalo = new THREE.Mesh(_unitSphere, this._sharedMats.orbHaloMat);
+      muzzleHalo.renderOrder = 16;
+      const muzzleSigil = new THREE.Mesh(_quadFlat, new THREE.MeshBasicNodeMaterial({
+        map: atlas.heroSigil.texture, color: 0xdc78ff, transparent: true, opacity: 0.88,
+        depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      }));
+      muzzleSigil.renderOrder = 13;
+      const collarRings = [];
+      for (let r = 0; r < 4; r++) {
+        const rm = new THREE.Mesh(_beamRingGeo, this._sharedMats.ringMat);
+        rm.renderOrder = 16;
+        grp.add(rm);
+        collarRings.push(rm);
+      }
+      grp.add(warnMesh, outerMesh, coreMesh, muzzleOrb, muzzleHalo, muzzleSigil);
+      grp.visible = false;
+      this.group.add(grp);
+      this._beamPool.push({
+        grp, warnMesh, outerMesh, coreMesh, muzzleOrb, muzzleHalo, muzzleSigil, collarRings,
+        inUse: false, sparkAcc: 0, lightAcc: 0,
+      });
     }
 
     // Scorch crater ring buffer (18 persistent charred marks)
@@ -499,7 +632,7 @@ export class CombatFX {
   spawnSigil(x, z, size = 6.5, colorHex = 0xffd860, duration = 1.1) {
     this._pools.sigil.spawn({
       x, y: 0.09, z, w: size, h: size,
-      rotY: Math.random() * Math.PI * 2, tintHex: colorHex, hdr: 1.72, duration, grow: 0.08,
+      rotY: Math.random() * Math.PI * 2, tintHex: colorHex, hdr: 1.22, opacity: 0.82, duration, grow: 0.08,
     });
   }
 
@@ -698,16 +831,108 @@ export class CombatFX {
         if (!entry) continue;
         this._zoneEntries.set(z.id, entry);
       }
-      if (z.kind === 'beam') {
-        entry.grp.position.set(z.x, 0.10, z.z);
-        entry.grp.rotation.y = -(z.ang || 0);
-        entry.beamMesh.material = z.warn ? this._sharedMats.beamWarn : this._sharedMats.beamLive;
-        const w = z.warn ? 0.52 : z.halfW * 2.0;
-        entry.beamMesh.scale.set(z.r, 1, w);
-        entry.beamMesh.position.set(z.r * 0.5, 0.32, 0);
-        entry.coreMesh.visible = !z.warn;
-        entry.coreMesh.scale.set(z.r, 1, w * 0.36);
-        entry.coreMesh.position.set(z.r * 0.5, 0.38, 0);
+      if (z.kind === 'beam' && entry.slot) {
+        const s = entry.slot;
+        const ang = z.ang || 0;
+        const cosA = Math.cos(ang), sinA = Math.sin(ang);
+        const beamY = 2.05;
+        s.grp.position.set(z.x, 0, z.z);
+        s.grp.rotation.y = -ang;
+
+        if (z.warn) {
+          s.warnMesh.visible = true;
+          s.warnMesh.position.set(z.r * 0.5, 0.22, 0);
+          s.warnMesh.scale.set(z.r, 1, 1.55);
+          s.outerMesh.visible = false;
+          s.coreMesh.visible = false;
+          for (const rm of s.collarRings) rm.visible = false;
+
+          const chargePulse = 0.72 + Math.sin(elapsed * 20) * 0.2;
+          s.muzzleOrb.visible = true;
+          s.muzzleOrb.position.set(2.5, beamY, 0);
+          s.muzzleOrb.scale.setScalar(0.32 * chargePulse);
+          s.muzzleHalo.visible = true;
+          s.muzzleHalo.position.set(2.5, beamY, 0);
+          s.muzzleHalo.scale.setScalar(0.68 * chargePulse);
+          s.muzzleSigil.visible = true;
+          s.muzzleSigil.position.set(0, 0.14, 0);
+          s.muzzleSigil.rotation.y = elapsed * 2.6;
+          s.muzzleSigil.scale.set(9.5 * (0.8 + 0.2 * chargePulse), 1, 9.5 * (0.8 + 0.2 * chargePulse));
+
+          s.sparkAcc += dt * 36;
+          while (s.sparkAcc >= 1) {
+            s.sparkAcc -= 1;
+            const a = Math.random() * Math.PI * 2;
+            const rr = 3.5 + Math.random() * 2.8;
+            this.spawnParticle('streak', z.x + Math.cos(a) * rr, beamY + (Math.random() - 0.5) * 1.4, z.z + Math.sin(a) * rr, {
+              color: Math.random() < 0.5 ? 0xd268ff : 0xffe080,
+              vx: -Math.cos(a) * 11, vy: (Math.random() - 0.5) * 1.2, vz: -Math.sin(a) * 11,
+              life: 0.26, size: 0.34,
+            });
+          }
+        } else {
+          // Offset beam origin forward (x=2.6) with compact muzzle orb so Black Fang stays 100% VISIBLE while firing!
+          const w = (z.halfW || 1.65) * 1.95;
+          const throb = 1.0 + Math.sin(elapsed * 26) * 0.12;
+          s.warnMesh.visible = false;
+          s.outerMesh.visible = true;
+          s.outerMesh.position.set(2.6, beamY, 0);
+          s.outerMesh.scale.set(z.r - 2.0, w * throb, w * throb);
+          s.coreMesh.visible = true;
+          s.coreMesh.position.set(2.6, beamY, 0);
+          s.coreMesh.scale.set(z.r - 2.0, w * 0.42 * throb, w * 0.42 * throb);
+
+          s.muzzleOrb.visible = true;
+          s.muzzleOrb.position.set(2.6, beamY, 0);
+          s.muzzleOrb.scale.setScalar(0.46 * throb);
+          s.muzzleHalo.visible = true;
+          s.muzzleHalo.position.set(2.6, beamY, 0);
+          s.muzzleHalo.scale.setScalar(0.92 * throb);
+          s.muzzleSigil.visible = true;
+          s.muzzleSigil.position.set(0, 0.14, 0);
+          s.muzzleSigil.rotation.y = -elapsed * 3.4;
+          s.muzzleSigil.scale.set(11.5, 1, 11.5);
+
+          for (let rIdx = 0; rIdx < s.collarRings.length; rIdx++) {
+            const rm = s.collarRings[rIdx];
+            rm.visible = true;
+            const frac = ((elapsed * 2.4 + rIdx * 0.25) % 1 + 1) % 1;
+            rm.position.set(3.0 + frac * (z.r - 3.6), beamY, 0);
+            const rSc = (0.85 + frac * 0.85) * (z.halfW || 1.55);
+            rm.scale.set(1.0, rSc, rSc);
+          }
+
+          s.sparkAcc += dt * 84;
+          while (s.sparkAcc >= 1) {
+            s.sparkAcc -= 1;
+            const distAlong = 2.0 + Math.random() * (z.r - 3.0);
+            const side = (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * (z.halfW || 1.5));
+            const px = z.x + cosA * distAlong - sinA * side;
+            const pz = z.z + sinA * distAlong + cosA * side;
+            const isStar = Math.random() < 0.36;
+            this.spawnParticle(isStar ? 'star' : 'streak', px, beamY * (0.35 + Math.random() * 0.75), pz, {
+              color: Math.random() < 0.45 ? 0xf2b4ff : (Math.random() < 0.5 ? 0x62f4ff : 0xc04aff),
+              vx: -sinA * (side > 0 ? 8.0 : -8.0) + cosA * 5.2,
+              vy: 1.5 + Math.random() * 4.8,
+              vz: cosA * (side > 0 ? 8.0 : -8.0) + sinA * 5.2,
+              life: 0.28 + Math.random() * 0.16,
+              size: isStar ? 0.52 : 0.38,
+            });
+            if (Math.random() < 0.24) {
+              this.spawnParticle('smoke', px, 0.28, pz, {
+                color: 0x422456,
+                vx: (Math.random() - 0.5) * 1.8, vy: 2.2, vz: (Math.random() - 0.5) * 1.8,
+                life: 0.55, size: 0.68,
+              });
+            }
+          }
+          s.lightAcc -= dt;
+          if (s.lightAcc <= 0) {
+            s.lightAcc = 0.08;
+            const midD = 9.5;
+            this.lighting.flashVfxLight(z.x + cosA * midD, 2.8, z.z + sinA * midD, 0xd85aff, 36, 0.18, 24);
+          }
+        }
       } else if (z.kind === 'burn') {
         const slot = entry.slot;
         slot.grp.position.set(z.x, 0.05, z.z);
@@ -840,17 +1065,79 @@ export class CombatFX {
     return { obj: m, billboard: false };
   }
 
+  /** Live Boss-Fight Atmospheric Weather & Ambient Particle Storm! */
+  tickBossAtmosphere(dt, bossKind, px, pz) {
+    if (!bossKind) return;
+    if (bossKind === 'blackfang') {
+      if (Math.random() < dt * 44) {
+        const rx = px + (Math.random() - 0.5) * 34;
+        const rz = pz + (Math.random() - 0.5) * 28;
+        this.spawnParticle('streak', rx, 5.5 + Math.random() * 5.0, rz, {
+          color: Math.random() < 0.5 ? 0xc878ff : 0x82d8ff,
+          vx: -14.5, vy: -9.5, vz: 6.5, life: 0.45, size: 0.42,
+        });
+      }
+      if (Math.random() < dt * 20) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 4 + Math.random() * 19;
+        this.spawnParticle('star', px + Math.cos(a) * r, 0.5 + Math.random() * 2.5, pz + Math.sin(a) * r, {
+          color: Math.random() < 0.5 ? 0xe084ff : 0xffe080,
+          vx: (Math.random() - 0.5) * 2.2, vy: 2.6 + Math.random() * 2.0, vz: (Math.random() - 0.5) * 2.2,
+          life: 0.72, size: 0.36,
+        });
+      }
+    } else if (bossKind === 'leviathan') {
+      if (Math.random() < dt * 36) {
+        const rx = px + (Math.random() - 0.5) * 32;
+        const rz = pz + (Math.random() - 0.5) * 26;
+        this.spawnParticle('streak', rx, 4.5 + Math.random() * 4.0, rz, {
+          color: 0x58ffe6, vx: -10.5, vy: -6.5, vz: 4.5, life: 0.45, size: 0.36,
+        });
+      }
+      if (Math.random() < dt * 18) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 3 + Math.random() * 16;
+        this.spawnParticle('star', px + Math.cos(a) * r, 0.4 + Math.random() * 2.2, pz + Math.sin(a) * r, {
+          color: 0x42ffd8, vx: (Math.random() - 0.5) * 1.8, vy: 2.0 + Math.random() * 1.5, vz: (Math.random() - 0.5) * 1.8,
+          life: 0.85, size: 0.36,
+        });
+      }
+    } else if (bossKind === 'ironclad') {
+      if (Math.random() < dt * 28) {
+        const rx = px + (Math.random() - 0.5) * 32;
+        const rz = pz + (Math.random() - 0.5) * 26;
+        this.spawnParticle('star', rx, 6.5 + Math.random() * 3.5, rz, {
+          color: Math.random() < 0.65 ? 0xff364c : 0xffaa52,
+          vx: -2.4, vy: -3.2, vz: 1.5, life: 1.05, size: 0.36,
+        });
+      }
+      if (Math.random() < dt * 15) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 4 + Math.random() * 16;
+        this.spawnParticle('smoke', px + Math.cos(a) * r, 0.3, pz + Math.sin(a) * r, {
+          color: 0x4a1622, vx: (Math.random() - 0.5) * 1.2, vy: 1.6, vz: (Math.random() - 0.5) * 1.2,
+          life: 0.9, size: 0.62,
+        });
+      }
+    } else if (bossKind === 'guo') {
+      if (Math.random() < dt * 24) {
+        const rx = px + (Math.random() - 0.5) * 30;
+        const rz = pz + (Math.random() - 0.5) * 24;
+        this.spawnParticle('star', rx, 0.4 + Math.random() * 3.0, rz, {
+          color: 0xffb848, vx: -3.2, vy: 2.4, vz: 1.8, life: 0.85, size: 0.32,
+        });
+      }
+    }
+  }
+
   _acquireZoneEntry(z) {
     if (z.kind === 'beam') {
-      const grp = new THREE.Group();
-      const beamMesh = new THREE.Mesh(_quadFlat, this._sharedMats.beamWarn);
-      beamMesh.renderOrder = 13;
-      const coreMesh = new THREE.Mesh(_quadFlat, this._sharedMats.beamCore);
-      coreMesh.renderOrder = 14;
-      coreMesh.visible = false;
-      grp.add(beamMesh, coreMesh);
-      this.group.add(grp);
-      return { grp, beamMesh, coreMesh, release: () => this.group.remove(grp) };
+      const slot = this._beamPool.find((s) => !s.inUse) || this._beamPool[0];
+      slot.inUse = true;
+      slot.sparkAcc = 0;
+      slot.lightAcc = 0;
+      slot.grp.visible = true;
+      return { slot, release: () => { slot.inUse = false; slot.grp.visible = false; } };
     }
     if (z.kind === 'burn') {
       const slot = this._magmaPool.find((s) => !s.inUse) || this._magmaPool[0];

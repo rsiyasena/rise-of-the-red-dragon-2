@@ -71,7 +71,10 @@ export class GameSim {
     this.zones = [];
 
     this.spawnAcc = 0;
-    this.eliteAt = 135;
+    this.eliteAt = 120;
+    this.guoSpawned = false;
+    this.leviathanSpawned = false;
+    this.ironcladSpawned = false;
     this.miniBossSpawned = false;
     this.miniBoss = null;
     this.bossSpawned = false;
@@ -128,36 +131,48 @@ export class GameSim {
     return true;
   }
 
-  /** Dev / quick-challenge jump directly to Commander Guo (4:00) or Black Fang (7:00) with appropriate gear */
+  /** Quick-challenge jump directly to any of the 4 Epic Boss Trials with balanced gear */
   jumpToBoss(kind = 'blackfang') {
     const p = this.player;
-    const targetLvl = kind === 'guo' ? 11 : 18;
-    p.level = Math.max(p.level, targetLvl);
-    p.weapons[0].lvl = kind === 'guo' ? 5 : 8;
-    const extras = kind === 'guo' ? ['jade', 'storm'] : ['jade', 'storm', 'serpent'];
-    for (const id of extras) {
+    const cfg = {
+      guo:       { lvl: 11, w0: 5, wExtra: 4, pLvl: 2, extras: ['jade', 'storm'],            t: BAL.guoAt - 0.4 },
+      leviathan: { lvl: 17, w0: 7, wExtra: 5, pLvl: 3, extras: ['jade', 'storm', 'serpent'], t: BAL.leviathanAt - 0.4 },
+      ironclad:  { lvl: 23, w0: 8, wExtra: 6, pLvl: 4, extras: ['jade', 'storm', 'fire'],    t: BAL.ironcladAt - 0.4 },
+      blackfang: { lvl: 30, w0: 9, wExtra: 7, pLvl: 5, extras: ['jade', 'storm', 'serpent'], t: BAL.bossAt - 0.4 },
+    }[kind] || { lvl: 30, w0: 9, wExtra: 7, pLvl: 5, extras: ['jade', 'storm', 'serpent'], t: BAL.bossAt - 0.4 };
+
+    p.level = Math.max(p.level, cfg.lvl);
+    p.weapons[0].lvl = Math.max(p.weapons[0].lvl, cfg.w0);
+    for (const id of cfg.extras) {
       if (p.weapons.length >= BAL.maxWeapons) break;
-      if (!p.weapons.find((w) => w.id === id)) {
-        p.weapons.push({ id, lvl: kind === 'guo' ? 4 : 6, t: 0 });
-      }
+      const ex = p.weapons.find((w) => w.id === id);
+      if (ex) ex.lvl = Math.max(ex.lvl, cfg.wExtra);
+      else p.weapons.push({ id, lvl: cfg.wExtra, t: 0 });
     }
     for (const pid of ['powder', 'tonic', 'legs', 'scale']) {
       if (p.passives.length >= BAL.maxPassives) break;
-      if (!p.passives.find((q) => q.id === pid)) {
-        p.passives.push({ id: pid, lvl: kind === 'guo' ? 2 : 3 });
-      }
+      const ex = p.passives.find((q) => q.id === pid);
+      if (ex) ex.lvl = Math.max(ex.lvl, cfg.pLvl);
+      else p.passives.push({ id: pid, lvl: cfg.pLvl });
     }
     this.recalcPlayer();
     p.hp = p.maxhp;
 
-    if (kind === 'guo') {
-      this.time = Math.max(this.time, BAL.miniBossAt - 0.5);
-      this.miniBossSpawned = false;
-    } else {
-      this.time = Math.max(this.time, BAL.bossAt - 0.5);
-      this.miniBossSpawned = true;
-      this.bossSpawned = false;
-    }
+    // Clear any currently active boss/hazards cleanly so back-to-back boss tests feel crisp!
+    this.enemies = this.enemies.filter((e) => !e.boss && !e.miniBoss);
+    this.bullets = [];
+    this.zones = [];
+    this.miniBoss = null;
+    this.boss = null;
+    this.bossArena = null;
+
+    this.time = cfg.t;
+    this.guoSpawned = kind !== 'guo' && cfg.t >= BAL.guoAt - 1;
+    this.leviathanSpawned = kind !== 'leviathan' && cfg.t >= BAL.leviathanAt - 1;
+    this.ironcladSpawned = kind !== 'ironclad' && cfg.t >= BAL.ironcladAt - 1;
+    this.miniBossSpawned = this.guoSpawned;
+    this.bossSpawned = false;
+    this.annIdx = 0;
     while (this.annIdx < ANNOUNCE.length && ANNOUNCE[this.annIdx].t < this.time) this.annIdx++;
   }
 
@@ -306,21 +321,18 @@ export class GameSim {
   _updateSpawns(dt) {
     const t = this.time;
 
-    // Final Boss — Black Fang Typhoon Arena at 7:00
+    // Final Boss — Black Fang Typhoon Abyss Finale at 50:00
     if (!this.bossSpawned && t >= BAL.bossAt) {
       this.bossSpawned = true;
-      // Anchor arena cleanly on the central granite temple plaza (0, 0) so ZERO palms/boulders obstruct the boss duel!
       const ax = 0;
       const az = 0;
       this.bossArena = { x: ax, z: az, r: BAL.arenaR };
-      // Gently pull player inside the storm ring if standing on the far outer beach
       const pd = Math.hypot(this.player.x, this.player.z);
       if (pd > BAL.arenaR - 3.0) {
         this.player.x = (this.player.x / pd) * (BAL.arenaR - 4.0);
         this.player.z = (this.player.z / pd) * (BAL.arenaR - 4.0);
       }
 
-      // Banish lesser foes dramatically
       for (const e of this.enemies) {
         if (!e.boss) {
           e.dead = true;
@@ -332,42 +344,58 @@ export class GameSim {
       const ba = Math.atan2(this.player.z - az, this.player.x - ax) + Math.PI;
       const bx = ax + Math.cos(ba) * BAL.bossSpawnDist;
       const bz = az + Math.sin(ba) * BAL.bossSpawnDist;
-      this.boss = this._spawnEnemy(9, 1.0, { x: bx, z: bz });
-      this.boss.atkT = 2.0;
-      this.boss.addT = 8.0;
+      this.boss = this._spawnEnemy(11, 1.0, { x: bx, z: bz });
+      this.boss.atkT = 1.6;
+      this.boss.addT = 9.0;
+      this.boss.powCount = 0;
       this.events.push({ type: 'sfx', name: 'boss_roar', vol: 1.0 });
-      this.events.push({ type: 'shake', intensity: 0.9, duration: 0.65 });
-      this.events.push({ type: 'stormFlash', amount: 0.9 });
-      this.events.push({ type: 'ring', x: bx, z: bz, maxR: 8.0, color: 0xb255ff, duration: 0.7 });
+      this.events.push({ type: 'shake', intensity: 1.0, duration: 0.75 });
+      this.events.push({ type: 'stormFlash', amount: 1.0 });
+      this.events.push({ type: 'sigil', x: bx, z: bz, size: 15.0, color: 0xc855ff, dur: 1.6 });
+      this.events.push({ type: 'seismicSlam', x: bx, z: bz, r: 9.0, color: 0xb255ff });
       return;
     }
     if (this.bossArena) return;
 
-    // Mid-Boss — Commander Guo at 4:00
-    if (!this.miniBossSpawned && t >= BAL.miniBossAt) {
-      this.miniBossSpawned = true;
+    // 3 Epic Mid-Bosses across the 50-minute run (12:00 Guo, 24:00 Reef Leviathan, 37:00 General Yin)
+    const spawnMidBoss = (enemyIdx, ringCol, sigilSize = 11.0) => {
       const a = Math.random() * Math.PI * 2;
-      const pos = this.worldResolve(this.player.x + Math.cos(a) * 14, this.player.z + Math.sin(a) * 14, 1.3);
-      this.miniBoss = this._spawnEnemy(8, 1.0, pos);
-      this.miniBoss.atkT = 2.0;
-      this.events.push({ type: 'sfx', name: 'boss_roar', vol: 0.95 });
-      this.events.push({ type: 'shake', intensity: 0.65, duration: 0.45 });
-      this.events.push({ type: 'ring', x: pos.x, z: pos.z, maxR: 6.0, color: 0xffaa38, duration: 0.6 });
+      const pos = this.worldResolve(this.player.x + Math.cos(a) * 15, this.player.z + Math.sin(a) * 15, 1.8);
+      this.miniBoss = this._spawnEnemy(enemyIdx, 1.0, pos);
+      this.miniBoss.atkT = 1.8;
+      this.miniBoss.powCount = 0;
+      this.events.push({ type: 'sfx', name: 'boss_roar', vol: 1.0 });
+      this.events.push({ type: 'shake', intensity: 0.85, duration: 0.55 });
+      this.events.push({ type: 'stormFlash', amount: 0.65 });
+      this.events.push({ type: 'sigil', x: pos.x, z: pos.z, size: sigilSize, color: ringCol, dur: 1.4 });
+      this.events.push({ type: 'seismicSlam', x: pos.x, z: pos.z, r: 7.5, color: ringCol });
+    };
+
+    if (!this.guoSpawned && t >= BAL.guoAt) {
+      this.guoSpawned = true;
+      this.miniBossSpawned = true;
+      spawnMidBoss(8, 0xffb838, 10.5);
+    } else if (!this.leviathanSpawned && t >= BAL.leviathanAt) {
+      this.leviathanSpawned = true;
+      spawnMidBoss(9, 0x26ffd8, 12.5);
+    } else if (!this.ironcladSpawned && t >= BAL.ironcladAt) {
+      this.ironcladSpawned = true;
+      spawnMidBoss(10, 0xff2848, 12.0);
     }
 
     // Sea Serpent Elites
     if (t >= this.eliteAt) {
       this.eliteAt += BAL.eliteEvery;
-      this._spawnEnemy(7, 1 + t / 360);
+      this._spawnEnemy(7, 1 + t / 420);
       this.events.push({ type: 'banner', txt: 'A Sea Serpent coils out of the reef!', boss: false });
       this.events.push({ type: 'sfx', name: 'serpent_cast', vol: 0.85 });
     }
 
-    // Regular Escalating Waves
-    const rate = BAL.spawnBase + t * BAL.spawnGrowth;
+    // Regular Escalating Waves across 15 minutes (pool shifts every 90 seconds)
+    const rate = Math.min(8.5, BAL.spawnBase + t * BAL.spawnGrowth);
     this.spawnAcc += rate * dt;
     const hpMul = 1 + (t / 60) * BAL.hpGrowth;
-    const pool = WAVES[Math.min(WAVES.length - 1, Math.floor(t / 60))];
+    const pool = WAVES[Math.min(WAVES.length - 1, Math.floor(t / 90))];
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
       if (this.enemies.length >= BAL.maxEnemies) break;
@@ -551,15 +579,17 @@ export class GameSim {
 
     if (e.miniBoss) {
       this.miniBoss = null;
+      this.bossDefeatedCount++;
       this.events.push({ type: 'sfx', name: 'level_gong', vol: 1.0 });
-      this.events.push({ type: 'shake', intensity: 0.85, duration: 0.5 });
-      this.events.push({ type: 'banner', txt: 'Commander Guo has fallen — seize the Imperial Spoils!', boss: false });
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        this.gems.push({ id: this.nextId++, x: e.x + Math.cos(a) * 1.4, z: e.z + Math.sin(a) * 1.4, v: 8, kind: 2, pull: false });
+      this.events.push({ type: 'shake', intensity: 0.9, duration: 0.55 });
+      this.events.push({ type: 'sigil', x: e.x, z: e.z, size: 12.0, color: e.def.ringHex || 0xffd252, dur: 1.2 });
+      this.events.push({ type: 'banner', txt: `${e.def.name} has fallen — seize the Imperial Spoils!`, boss: false });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        this.gems.push({ id: this.nextId++, x: e.x + Math.cos(a) * 1.8, z: e.z + Math.sin(a) * 1.8, v: 10, kind: 2, pull: false });
       }
       this.gems.push({ id: this.nextId++, x: e.x, z: e.z, v: 0, kind: 3, pull: false });
-      this.gems.push({ id: this.nextId++, x: e.x + 1.1, z: e.z - 0.8, v: 0, kind: 4, pull: false });
+      this.gems.push({ id: this.nextId++, x: e.x + 1.2, z: e.z - 0.8, v: 0, kind: 4, pull: false });
       return;
     }
 
@@ -1053,50 +1083,113 @@ export class GameSim {
     }
   }
 
-  // ============ Mid-Boss: Commander Guo ============
+  // ============ Mid-Bosses: Commander Guo (12:00), Ao-Qing Reef Leviathan (24:00), General Yin Ironclad (37:00) ============
   _updateMiniBoss(e, dt, spd) {
     const p = this.player;
+    const kind = e.def.bossKind || 'guo';
+    const col = e.def.ringHex || 0xffaa38;
+
     if (e.castT > 0) {
       e.castT -= dt;
       if (e.castT <= 0) {
         if (e.castKind === 'volley') {
           const baseA = Math.atan2(p.z - e.z, p.x - e.x);
-          for (let i = -4; i <= 4; i++) {
-            const a = baseA + i * 0.16;
+          for (let i = -5; i <= 5; i++) {
+            const a = baseA + i * 0.14;
             this.bullets.push({
-              id: this.nextId++,
-              kind: 'arrow',
-              hostile: true,
-              x: e.x,
-              z: e.z,
-              vx: Math.cos(a) * 12.2,
-              vz: Math.sin(a) * 12.2,
-              ang: a,
-              r: 0.36,
-              dmg: 14,
-              life: 3.0,
+              id: this.nextId++, kind: 'arrow', hostile: true, x: e.x, z: e.z,
+              vx: Math.cos(a) * 12.6, vz: Math.sin(a) * 12.6, ang: a, r: 0.38, dmg: 15, life: 3.2,
             });
           }
-          this.events.push({ type: 'sfx', name: 'arrow_shoot', vol: 0.85 });
+          this.events.push({ type: 'sfx', name: 'arrow_shoot', vol: 0.88 });
         } else if (e.castKind === 'slam') {
-          const r = 6.2;
+          const r = kind === 'ironclad' ? 8.2 : 6.8;
           if (p.touchT <= 0 && dist2(p.x, p.z, e.x, e.z) < r * r) {
-            this._hurtPlayer(24);
+            this._hurtPlayer(kind === 'ironclad' ? 32 : 24);
             p.touchT = 0.6;
           }
-          this.events.push({ type: 'sfx', name: 'boss_slam', vol: 0.9 });
-          this.events.push({ type: 'shake', intensity: 0.6, duration: 0.35 });
-          this.events.push({ type: 'seismicSlam', x: e.x, z: e.z, r, color: 0xffaa38 });
+          this.events.push({ type: 'sfx', name: 'boss_slam', vol: 0.95 });
+          this.events.push({ type: 'shake', intensity: 0.72, duration: 0.4 });
+          this.events.push({ type: 'seismicSlam', x: e.x, z: e.z, r, color: col });
         } else if (e.castKind === 'mortars') {
           for (const m of (e.mortars || [])) {
             if (p.touchT <= 0 && dist2(p.x, p.z, m.x, m.z) < m.r * m.r) {
-              this._hurtPlayer(22);
+              this._hurtPlayer(kind === 'ironclad' ? 28 : 22);
               p.touchT = 0.6;
             }
-            this.events.push({ type: 'firePillar', x: m.x, z: m.z, scale: 0.95 });
+            this.events.push({ type: 'firePillar', x: m.x, z: m.z, scale: kind === 'ironclad' ? 1.25 : 1.05 });
           }
           e.mortars = null;
-          this.events.push({ type: 'sfx', name: 'cannon_fire', vol: 0.9 });
+          this.events.push({ type: 'sfx', name: 'cannon_fire', vol: 0.92 });
+          this.events.push({ type: 'shake', intensity: 0.55, duration: 0.3 });
+        } else if (e.castKind === 'maelstrom') {
+          // Ao-Qing Reef Leviathan: 16 spiraling glowing sea orbs + cyclone vortex!
+          const off = Math.random() * Math.PI * 2;
+          for (let i = 0; i < 16; i++) {
+            const a = off + (i / 16) * Math.PI * 2;
+            this.bullets.push({
+              id: this.nextId++, kind: 'cannon', hostile: true, x: e.x, z: e.z,
+              vx: Math.cos(a) * 10.6, vz: Math.sin(a) * 10.6, ang: a, r: 0.44, dmg: 18, life: 4.2,
+            });
+          }
+          this.events.push({ type: 'dashCyclone', x: e.x, z: e.z, color: 0x26ffd8 });
+          this.events.push({ type: 'sigil', x: e.x, z: e.z, size: 11.0, color: 0x26ffd8, dur: 1.0 });
+          this.events.push({ type: 'sfx', name: 'serpent_cast', vol: 0.95 });
+        } else if (e.castKind === 'riptide') {
+          // Ao-Qing Reef Leviathan: 3 huge sweeping turquoise wave-crescent slashes toward the hero!
+          const baseA = Math.atan2(p.z - e.z, p.x - e.x);
+          for (const off of [-0.45, 0, 0.45]) {
+            const a = baseA + off;
+            this.events.push({ type: 'slash', x: e.x, z: e.z, ang: a, r: 9.5, arc: 1.1, color: 0x38fff0, dur: 0.36, isWave: true });
+            this.bullets.push({
+              id: this.nextId++, kind: 'cannon', hostile: true, x: e.x + Math.cos(a) * 2.0, z: e.z + Math.sin(a) * 2.0,
+              vx: Math.cos(a) * 13.0, vz: Math.sin(a) * 13.0, ang: a, r: 0.55, dmg: 22, life: 2.8,
+            });
+          }
+          if (p.touchT <= 0 && dist2(p.x, p.z, e.x, e.z) < 8.5 * 8.5) {
+            this._hurtPlayer(26);
+            p.touchT = 0.6;
+          }
+          this.events.push({ type: 'sfx', name: 'wind_blade', vol: 0.95, rate: 0.72 });
+        } else if (e.castKind === 'geysers') {
+          // Ao-Qing Reef Leviathan: 5 reef storm-lightning geysers!
+          for (const m of (e.mortars || [])) {
+            if (p.touchT <= 0 && dist2(p.x, p.z, m.x, m.z) < m.r * m.r) {
+              this._hurtPlayer(26);
+              p.touchT = 0.6;
+            }
+            this.events.push({ type: 'lightning', x: m.x, z: m.z });
+            this.events.push({ type: 'seismicSlam', x: m.x, z: m.z, r: m.r, color: 0x26ffd8 });
+          }
+          e.mortars = null;
+          this.events.push({ type: 'sfx', name: 'lightning_strike', vol: 0.95 });
+          this.events.push({ type: 'stormFlash', amount: 0.55 });
+        } else if (e.castKind === 'bloodcleave') {
+          // General Yin Ironclad: triple crimson dragon-scythe cleave arcs + blood sparks!
+          const baseA = Math.atan2(p.z - e.z, p.x - e.x);
+          for (const off of [-0.55, 0, 0.55]) {
+            const a = baseA + off;
+            this.events.push({ type: 'slash', x: e.x, z: e.z, ang: a, r: 9.2, arc: 1.25, color: 0xff2848, dur: 0.36, isWave: false });
+            this.bullets.push({
+              id: this.nextId++, kind: 'cannon', hostile: true, x: e.x, z: e.z,
+              vx: Math.cos(a) * 12.2, vz: Math.sin(a) * 12.2, ang: a, r: 0.5, dmg: 24, life: 3.0,
+            });
+          }
+          if (p.touchT <= 0 && dist2(p.x, p.z, e.x, e.z) < 8.4 * 8.4) {
+            this._hurtPlayer(30);
+            p.touchT = 0.6;
+          }
+          this.events.push({ type: 'sfx', name: 'sword_slash', vol: 1.0, rate: 0.65 });
+          this.events.push({ type: 'shake', intensity: 0.55, duration: 0.3 });
+        } else if (e.castKind === 'summon') {
+          const addType = kind === 'guo' ? 1 : (kind === 'leviathan' ? 4 : 3);
+          for (let i = 0; i < 4; i++) {
+            const a = (i / 4) * Math.PI * 2 + Math.random();
+            const sp = this.worldResolve(e.x + Math.cos(a) * 5.2, e.z + Math.sin(a) * 5.2, 0.7);
+            this._spawnEnemy(addType, 1.35, sp);
+          }
+          this.events.push({ type: 'sigil', x: e.x, z: e.z, size: 9.0, color: col, dur: 0.9 });
+          this.events.push({ type: 'sfx', name: 'boss_roar', vol: 0.75, rate: 1.15 });
         }
       }
       return 0;
@@ -1104,24 +1197,34 @@ export class GameSim {
 
     e.atkT -= dt;
     if (e.atkT <= 0) {
-      e.atkT = 3.6;
-      const powers = ['volley', 'slam', 'mortars'];
-      const k = powers[Math.floor(Math.random() * powers.length)];
+      e.atkT = kind === 'guo' ? 3.4 : (kind === 'leviathan' ? 3.1 : 2.9);
+      const pools = {
+        guo:       ['volley', 'slam', 'mortars', 'summon'],
+        leviathan: ['maelstrom', 'riptide', 'geysers', 'summon'],
+        ironclad:  ['bloodcleave', 'slam', 'mortars', 'summon'],
+      };
+      const pool = pools[kind] || pools.guo;
+      const k = pool[(e.powCount++ + Math.floor(Math.random() * 2)) % pool.length];
       e.castKind = k;
-      e.castT = 0.95;
+      e.castT = k === 'summon' ? 0.75 : 1.0;
+
       if (k === 'slam') {
-        this.zones.push({ id: this.nextId++, kind: 'warn', x: e.x, z: e.z, r: 6.2, warn: true, life: 0.95, maxLife: 0.95 });
-      } else if (k === 'mortars') {
+        const r = kind === 'ironclad' ? 8.2 : 6.8;
+        this.zones.push({ id: this.nextId++, kind: 'warn', x: e.x, z: e.z, r, warn: true, life: e.castT, maxLife: e.castT });
+      } else if (k === 'mortars' || k === 'geysers') {
         e.mortars = [];
-        for (let i = 0; i < 3; i++) {
-          const mx = p.x + rnd(-3.2, 3.2);
-          const mz = p.z + rnd(-3.2, 3.2);
-          const z = { id: this.nextId++, kind: 'warn', x: mx, z: mz, r: 3.4, warn: true, life: 0.95, maxLife: 0.95 };
+        const n = kind === 'guo' ? 4 : 5;
+        for (let i = 0; i < n; i++) {
+          const ang = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+          const dist = i === 0 ? 0.8 : rnd(3.2, 6.2);
+          const mx = p.x + Math.cos(ang) * dist;
+          const mz = p.z + Math.sin(ang) * dist;
+          const z = { id: this.nextId++, kind: 'warn', x: mx, z: mz, r: 3.8, warn: true, life: e.castT, maxLife: e.castT };
           this.zones.push(z);
           e.mortars.push(z);
         }
       }
-      this.events.push({ type: 'ring', x: e.x, z: e.z, maxR: 2.5, color: 0xffaa38, duration: 0.45 });
+      this.events.push({ type: 'ring', x: e.x, z: e.z, maxR: 3.6, color: col, duration: 0.48 });
       return 0;
     }
     return spd;
@@ -1215,11 +1318,17 @@ export class GameSim {
 
   _beginBossPower(e) {
     const p = this.player;
+    e.powCount = (e.powCount || 0) + 1;
     const pool = e.phase2
-      ? ['slam', 'cannon', 'vortex', 'broadside', 'mortars', 'sweep', 'beam', 'spiral']
-      : ['slam', 'cannon', 'vortex', 'broadside', 'mortars', 'sweep'];
+      ? ['beam', 'slam', 'cannon', 'vortex', 'broadside', 'mortars', 'sweep', 'beam', 'spiral']
+      : ['slam', 'beam', 'cannon', 'vortex', 'broadside', 'mortars', 'sweep'];
     let k;
-    do { k = pool[Math.floor(Math.random() * pool.length)]; } while (k === e.lastPow);
+    // Guarantee players witness Black Fang's signature Volumetric Hyper-Beam early in the duel!
+    if (e.powCount === 2) {
+      k = 'beam';
+    } else {
+      do { k = pool[Math.floor(Math.random() * pool.length)]; } while (k === e.lastPow);
+    }
     e.lastPow = e.castKind = k;
     e.castT = k === 'vortex' ? BAL.bossVortexWindup : (k === 'beam' ? BAL.bossBeamWindup : BAL.bossWindup) * (e.phase2 ? 0.86 : 1);
 

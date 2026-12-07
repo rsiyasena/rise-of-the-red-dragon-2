@@ -476,6 +476,10 @@ body.in-game #sys-strip {
   background: linear-gradient(90deg, #9c1a24, #e63946, #ff8c42);
   transition: width 0.08s linear;
 }
+.boss-fill.boss-guo { background: linear-gradient(90deg, #b85c12, #f29a28, #ffe066); }
+.boss-fill.boss-leviathan { background: linear-gradient(90deg, #0c7872, #22d6c4, #8effef); }
+.boss-fill.boss-ironclad { background: linear-gradient(90deg, #740a18, #d61c34, #ff5864); }
+.boss-fill.boss-blackfang { background: linear-gradient(90deg, #521498, #9c34e6, #e65cff); }
 .boss-fill.phase2 { background: linear-gradient(90deg, #5d1ab8, #b63eff, #ff5ca8); }
 
 /* 4. Top-Right Bold LVL X + Circular Compass Minimap */

@@ -74,6 +74,14 @@ export class GameUI {
       this.cb.onClick();
       this.cb.onJumpBoss('guo');
     });
+    $('btn-jump-leviathan').addEventListener('click', () => {
+      this.cb.onClick();
+      this.cb.onJumpBoss('leviathan');
+    });
+    $('btn-jump-ironclad').addEventListener('click', () => {
+      this.cb.onClick();
+      this.cb.onJumpBoss('ironclad');
+    });
     $('btn-jump-boss').addEventListener('click', () => {
       this.cb.onClick();
       this.cb.onJumpBoss('blackfang');
@@ -253,43 +261,46 @@ export class GameUI {
     const objTxt = $('obj-text');
 
     if (sim.boss && !sim.boss.dead) {
-      cdEl.textContent = sim.boss.phase2 ? 'PEARL AWAKENED' : 'TYPHOON DUEL';
+      cdEl.textContent = sim.boss.phase2 ? 'PEARL AWAKENED' : 'TYPHOON ABYSS';
       cdEl.className = 'mb-countdown boss';
       cdSub.textContent = 'CAST DOWN BLACK FANG';
       objWrap.classList.add('hidden');
     } else if (sim.miniBoss && !sim.miniBoss.dead) {
-      cdEl.textContent = 'IMPERIAL DUEL';
+      cdEl.textContent = sim.miniBoss.def.duelLabel || 'IMPERIAL SIEGE';
       cdEl.className = 'mb-countdown boss';
-      cdSub.textContent = 'COMMANDER GUO ENGAGED';
+      cdSub.textContent = `${sim.miniBoss.def.name.toUpperCase()} ENGAGED`;
       objWrap.classList.add('hidden');
     } else {
       cdEl.textContent = fmtTime(sim.time);
       cdEl.className = 'mb-countdown';
       objWrap.className = 'mb-objective';
-      if (sim.time < 120) {
+      if (sim.time < 180) {
         cdSub.textContent = 'DRAGON’S COVE · FIRST WATCH';
         objTxt.textContent = 'Hold Dragon’s Cove';
-      } else if (!sim.miniBossSpawned) {
+      } else if (sim.time < 420) {
         cdSub.textContent = 'THE TIDE TURNS DARK';
         objTxt.textContent = 'Weather the Rising Assault';
+      } else if (sim.time < 660) {
+        cdSub.textContent = 'DEEP REEF MAELSTROM';
+        objTxt.textContent = 'Endure the Abyssal Surge';
       } else {
-        cdSub.textContent = 'STORM ON THE HORIZON';
-        objTxt.textContent = 'Endure the Deepening Gale';
+        cdSub.textContent = 'EYE OF THE RED DRAGON';
+        objTxt.textContent = 'Survive the Final Storm';
       }
     }
 
-    // Active Boss Bar
+    // Active Boss Bar (themed across all 4 Colossal Bosses!)
     const bWrap = $('boss-bar-wrap');
     if (activeBoss) {
       bWrap.classList.remove('hidden');
-      $('boss-name').textContent = activeBoss.boss ? '黑牙 · BLACK FANG' : '郭統領 · COMMANDER GUO';
+      $('boss-name').textContent = activeBoss.def.titleZh || activeBoss.def.name;
       $('boss-phase').textContent = activeBoss.boss
         ? (activeBoss.phase2 ? 'PHASE II · PEARL OF THE DEEP' : 'PHASE I · PIRATE LORD')
-        : 'QING IMPERIAL NAVY';
+        : (activeBoss.def.sub || 'CHAMPION OF THE SEA');
       const pct = Math.max(0, (activeBoss.hp / activeBoss.maxhp) * 100);
       const bFill = $('boss-fill');
       bFill.style.width = `${pct.toFixed(1)}%`;
-      bFill.classList.toggle('phase2', !!activeBoss.phase2);
+      bFill.className = `boss-fill${activeBoss.phase2 ? ' phase2' : (activeBoss.def.bossKind ? ' boss-' + activeBoss.def.bossKind : '')}`;
     } else {
       bWrap.classList.add('hidden');
     }
@@ -625,7 +636,7 @@ export class GameUI {
         });
       }
     } else if (ctx === 'pause') {
-      const ids = ['btn-resume', 'btn-toggle-dof', 'btn-jump-guo', 'btn-jump-boss', 'btn-quit'];
+      const ids = ['btn-resume', 'btn-toggle-dof', 'btn-jump-guo', 'btn-jump-leviathan', 'btn-jump-ironclad', 'btn-jump-boss', 'btn-quit'];
       this._setFocusEl($(ids[this._menuIdx % ids.length]));
     } else if (ctx === 'over') {
       const ids = ['btn-retry', 'btn-over-chars'];
@@ -727,16 +738,24 @@ export class GameUI {
         }
       }
     } else if (ctx === 'pause') {
-      const ids = ['btn-resume', 'btn-toggle-dof', 'btn-jump-guo', 'btn-jump-boss', 'btn-quit'];
+      const ids = ['btn-resume', 'btn-toggle-dof', 'btn-jump-guo', 'btn-jump-leviathan', 'btn-jump-ironclad', 'btn-jump-boss', 'btn-quit'];
       if (nav.y > 0) {
-        this._menuIdx = this._menuIdx === 0 ? 1 : (this._menuIdx === 1 ? 2 : (this._menuIdx <= 3 ? 4 : 0));
+        this._menuIdx = this._menuIdx === 0 ? 1
+          : this._menuIdx === 1 ? 2
+            : this._menuIdx === 2 ? 4
+              : this._menuIdx === 3 ? 5
+                : this._menuIdx <= 5 ? 6 : 0;
         tick();
       } else if (nav.y < 0) {
-        this._menuIdx = this._menuIdx === 0 ? 4 : (this._menuIdx === 1 ? 0 : (this._menuIdx <= 3 ? 1 : 2));
+        this._menuIdx = this._menuIdx === 0 ? 6
+          : this._menuIdx === 1 ? 0
+            : this._menuIdx <= 3 ? 1
+              : this._menuIdx === 4 ? 2
+                : this._menuIdx === 5 ? 3 : 4;
         tick();
-      } else if (nav.x !== 0 && (this._menuIdx === 2 || this._menuIdx === 3)) {
-        this._menuIdx = this._menuIdx === 2 ? 3 : 2;
-        tick();
+      } else if (nav.x !== 0) {
+        if (this._menuIdx === 2 || this._menuIdx === 3) { this._menuIdx = this._menuIdx === 2 ? 3 : 2; tick(); }
+        else if (this._menuIdx === 4 || this._menuIdx === 5) { this._menuIdx = this._menuIdx === 4 ? 5 : 4; tick(); }
       }
       if (nav.confirm) {
         input.suppressDash(0.28);

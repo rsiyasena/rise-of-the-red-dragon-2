@@ -5,7 +5,7 @@
 
 export const SPRITE_KEYS = [
   'liwei', 'chung', 'zhang', 'hua', 'feng',
-  'blackfang', 'blackfang_p2', 'guo', 'serpent',
+  'blackfang', 'blackfang_p2', 'guo', 'leviathan', 'ironclad', 'serpent',
   'cutthroat', 'marine', 'archer', 'mutineer', 'corsair', 'jiangshi', 'spirit',
 ];
 
@@ -231,86 +231,117 @@ export const PASSIVES = {
 export const PASSIVE_IDS = Object.keys(PASSIVES);
 
 export const ENEMIES = [
-  { id: 'cutthroat', sprite: 'cutthroat', name: 'Cutthroat',      hp: 18,   spd: 2.75, dmg: 7,  r: 0.60, h: 2.25, xp: 1 },
-  { id: 'marine',    sprite: 'marine',    name: 'Qing Marine',    hp: 34,   spd: 3.25, dmg: 12, r: 0.62, h: 2.30, xp: 2 },
-  { id: 'mutineer',  sprite: 'mutineer',  name: 'Mutineer',       hp: 96,   spd: 2.25, dmg: 17, r: 0.72, h: 2.55, xp: 4 },
-  { id: 'jiangshi',  sprite: 'jiangshi',  name: 'Jiangshi',       hp: 56,   spd: 3.70, dmg: 14, r: 0.62, h: 2.35, xp: 3, hop: true },
-  { id: 'spirit',    sprite: 'spirit',    name: 'Drowned Spirit', hp: 24,   spd: 4.35, dmg: 11, r: 0.56, h: 2.25, xp: 2, drift: true },
-  { id: 'archer',    sprite: 'archer',    name: 'Qing Archer',    hp: 28,   spd: 2.85, dmg: 11, r: 0.58, h: 2.28, xp: 3, ranged: { range: 13.5, cd: 2.7, speed: 11.5 } },
-  { id: 'corsair',   sprite: 'corsair',   name: 'Mad Corsair',    hp: 68,   spd: 2.55, dmg: 16, r: 0.68, h: 2.40, xp: 4, charges: true },
-  { id: 'serpent',   sprite: 'serpent',   name: 'Sea Serpent',    hp: 440,  spd: 3.15, dmg: 20, r: 1.05, h: 3.15, xp: 14, elite: true },
-  { id: 'guo',       sprite: 'guo',       name: 'Commander Guo',  hp: 2800, spd: 3.20, dmg: 24, r: 1.25, h: 3.55, xp: 40, miniBoss: true },
-  { id: 'blackfang', sprite: 'blackfang', name: 'Black Fang',     hp: 11500, spd: 3.35, dmg: 30, r: 1.55, h: 4.25, xp: 0, boss: true },
+  { id: 'cutthroat', sprite: 'cutthroat', name: 'Cutthroat',      hp: 18,    spd: 2.75, dmg: 7,  r: 0.60, h: 2.25, xp: 1 },
+  { id: 'marine',    sprite: 'marine',    name: 'Qing Marine',    hp: 34,    spd: 3.25, dmg: 12, r: 0.62, h: 2.30, xp: 2 },
+  { id: 'mutineer',  sprite: 'mutineer',  name: 'Mutineer',       hp: 96,    spd: 2.25, dmg: 17, r: 0.72, h: 2.55, xp: 4 },
+  { id: 'jiangshi',  sprite: 'jiangshi',  name: 'Jiangshi',       hp: 56,    spd: 3.70, dmg: 14, r: 0.62, h: 2.35, xp: 3, hop: true },
+  { id: 'spirit',    sprite: 'spirit',    name: 'Drowned Spirit', hp: 24,    spd: 4.35, dmg: 11, r: 0.56, h: 2.25, xp: 2, drift: true },
+  { id: 'archer',    sprite: 'archer',    name: 'Qing Archer',    hp: 28,    spd: 2.85, dmg: 11, r: 0.58, h: 2.28, xp: 3, ranged: { range: 13.5, cd: 2.7, speed: 11.5 } },
+  { id: 'corsair',   sprite: 'corsair',   name: 'Mad Corsair',    hp: 68,    spd: 2.55, dmg: 16, r: 0.68, h: 2.40, xp: 4, charges: true },
+  { id: 'serpent',   sprite: 'serpent',   name: 'Sea Serpent',    hp: 460,   spd: 3.15, dmg: 20, r: 1.05, h: 3.35, xp: 14, elite: true },
+  // 4 Colossal Boss Encounters across the 50-minute South China Sea Voyage!
+  {
+    id: 'guo', sprite: 'guo', name: 'Commander Guo',
+    titleZh: '郭統領 · COMMANDER GUO', sub: 'QING IMPERIAL ADMIRAL', duelLabel: 'IMPERIAL SIEGE',
+    hp: 4200, spd: 3.25, dmg: 26, r: 1.55, h: 5.20, xp: 50,
+    miniBoss: true, bossKind: 'guo', ringHex: 0xffb838, auraHex: 0xffa832, mood: 1,
+  },
+  {
+    id: 'leviathan', sprite: 'leviathan', name: 'Ao-Qing, Reef Leviathan',
+    titleZh: '敖青 · REEF LEVIATHAN', sub: 'SOVEREIGN OF THE DEEP', duelLabel: 'EMERALD MAELSTROM',
+    hp: 9400, spd: 3.55, dmg: 30, r: 1.90, h: 6.40, xp: 80,
+    miniBoss: true, bossKind: 'leviathan', ringHex: 0x26ffd8, auraHex: 0x26ffd8, mood: 4, drift: true,
+  },
+  {
+    id: 'ironclad', sprite: 'ironclad', name: 'General Yin, Blood-Moon Ironclad',
+    titleZh: '陰將軍 · GENERAL YIN', sub: 'BLOOD-MOON IRONCLAD', duelLabel: 'BLOOD-MOON ECLIPSE',
+    hp: 15800, spd: 3.45, dmg: 34, r: 1.75, h: 6.00, xp: 120,
+    miniBoss: true, bossKind: 'ironclad', ringHex: 0xff2848, auraHex: 0xff2848, mood: 5,
+  },
+  {
+    id: 'blackfang', sprite: 'blackfang', name: 'Black Fang',
+    titleZh: '黑牙 · BLACK FANG', sub: 'PHASE I · PIRATE LORD', duelLabel: 'TYPHOON ABYSS',
+    hp: 26000, spd: 3.45, dmg: 38, r: 2.15, h: 7.00, hPhase2: 8.00, xp: 0,
+    boss: true, bossKind: 'blackfang', ringHex: 0xc855ff, auraHex: 0xb24cff, mood: 3,
+  },
 ];
 
-// Spawn pool per minute (0..7)
+// Spawn pools escalating across a 15-minute run (indexed by Math.floor(t / 90) = every 1:30)
 export const WAVES = [
-  [0, 0, 0, 4],           // 0:00 — Cutthroats & stray Drowned Spirits
-  [0, 1, 4, 5],           // 1:00 — Qing Marines & Archers join
-  [1, 3, 5, 0, 4],        // 2:00 — Jiangshi & mixed Qing patrols
-  [1, 3, 6, 5, 2],        // 3:00 — Mad Corsairs & Mutineers arrive
-  [2, 3, 4, 5, 6],        // 4:00 — Commander Guo + full dusk assault
-  [2, 3, 4, 6, 1, 5],     // 5:00 — Moonlit undead surge
-  [2, 3, 4, 6, 5],        // 6:00 — Final gauntlet before Black Fang
-  [2, 3, 4, 6, 5],        // 7:00 — Typhoon Boss Arena
+  [0, 0, 0, 4],           // 00:00 — Cutthroats & stray Drowned Spirits
+  [0, 1, 4, 5],           // 01:30 — Qing Marines & Archers join
+  [1, 3, 5, 0, 4],        // 03:00 — Jiangshi & Commander Guo's vanguard
+  [1, 3, 6, 5, 2],        // 04:30 — Mad Corsairs & Mutineers arrive
+  [2, 3, 4, 5, 6],        // 06:00 — Rising Emerald Maelstrom
+  [2, 3, 4, 6, 1, 5],     // 07:30 — Deep Reef Surge (Reef Leviathan)
+  [2, 3, 6, 5, 4],        // 09:00 — Moonlit Undead Tide
+  [3, 6, 2, 5, 4],        // 10:30 — Blood-Moon Sunken Fleet (General Yin)
+  [2, 3, 6, 5, 4, 6],     // 12:00 — Tempest Gauntlet
+  [2, 3, 6, 5, 3, 6],     // 13:30 — Eye of the Red Dragon
+  [2, 3, 4, 6, 5],        // 15:00 — Black Fang Typhoon Arena
 ];
 
 export const ANNOUNCE = [
-  { t: 2,   txt: "Black Fang's cutthroats emerge from the cove mist", boss: false },
-  { t: 60,  txt: 'The Qing Navy lands upon Dragon’s Cove', boss: false },
-  { t: 95,  txt: 'Qing Archers nock their arrows — keep moving!', boss: false },
-  { t: 135, txt: 'A Sea Serpent coils out of the reef!', boss: false },
-  { t: 180, txt: 'Crimson Dusk — Jiangshi rise along the shore', boss: false },
-  { t: 210, txt: 'Mad Corsairs howl — watch for their red charge!', boss: false },
-  { t: 240, txt: '郭統領 — COMMANDER GUO OF THE QING IMPERIAL NAVY', boss: true },
-  { t: 345, txt: 'Moonlit Reef — the mutiny gathers its strongest', boss: false },
-  { t: 420, txt: '黑牙 — THE SEA GOES STILL · BLACK FANG HAS COME', boss: true },
+  { t: 2,   txt: "Cutthroats emerge from the Dragon's Cove mist", boss: false },
+  { t: 65,  txt: 'The Qing Imperial Navy lands upon the shore', boss: false },
+  { t: 120, txt: 'Qing Archers nock their arrows — keep moving!', boss: false },
+  { t: 170, txt: 'Crimson Dusk — Jiangshi rise along the reef', boss: false },
+  { t: 210, txt: '郭統領 — COMMANDER GUO SOUNDS THE IMPERIAL HORN!', boss: true },
+  { t: 340, txt: 'The sea glows emerald — currents twist around Dragon’s Cove', boss: false },
+  { t: 450, txt: '敖青 — THE REEF LEVIATHAN RISES FROM THE ABYSS!', boss: true },
+  { t: 580, txt: 'A crimson eclipse bleeds across the South China Sea...', boss: false },
+  { t: 675, txt: '陰將軍 — GENERAL YIN MARCHES FROM THE SUNKEN FLEET!', boss: true },
+  { t: 810, txt: 'The wind howls black and violet — the final storm gathers!', boss: false },
+  { t: 900, txt: '黑牙 — THE SEA GOES STILL · BLACK FANG HAS COME', boss: true },
 ];
 
 export const BAL = {
-  miniBossAt: 240,        // 4:00 — Commander Guo!
-  bossAt: 420,            // 7:00 — Black Fang Typhoon Arena!
-  eliteEvery: 120,        // Sea Serpent elites at 2:00, 5:30
+  guoAt: 210,             // 03:30 — Boss 1: Commander Guo (Qing Siege)
+  leviathanAt: 450,       // 07:30 — Boss 2: Ao-Qing, Reef Leviathan (Emerald Maelstrom)
+  ironcladAt: 675,        // 11:15 — Boss 3: General Yin, Blood-Moon Ironclad (Crimson Eclipse)
+  bossAt: 900,            // 15:00 — Final Boss: Black Fang Typhoon Abyss (2 Phases!)
+  miniBossAt: 210,
+  eliteEvery: 120,        // Sea Serpent elites every 2:00
   bossPhase2At: 0.50,
-  arenaR: 23.5,           // Clean unobstructed central storm-altar arena inside the 36u cove!
+  arenaR: 25.0,           // Grand unobstructed central storm-altar arena!
   arenaDot: 8,
-  bossSpawnDist: 14.0,
-  bossPowerCd: 4.0,
+  bossSpawnDist: 15.0,
+  bossPowerCd: 3.8,
   bossWindup: 1.05,
-  bossSlamR: 8.6,
-  bossSlamDmg: 26,
+  bossSlamR: 9.2,
+  bossSlamDmg: 28,
   bossCannonN: 14,
   bossCannonDmg: 15,
-  bossCannonSpd: 10.2,
-  bossVortexR: 13.5,
-  bossVortexCoreR: 4.8,
-  bossVortexWindup: 1.55,
+  bossCannonSpd: 10.4,
+  bossVortexR: 14.0,
+  bossVortexCoreR: 5.0,
+  bossVortexWindup: 1.50,
   bossVortexDmg: 36,
-  bossBroadsideTime: 3.1,
-  bossBroadsideSpin: 1.12,
+  bossBroadsideTime: 3.0,
+  bossBroadsideSpin: 1.15,
   bossBroadsideSpokes: 5,
   bossBroadsideRate: 0.14,
-  bossBroadsideSpd: 9.2,
+  bossBroadsideSpd: 9.4,
   bossBroadsideDmg: 12,
-  bossMortarN: 4,
-  bossMortarR: 4.6,
+  bossMortarN: 5,
+  bossMortarR: 4.8,
   bossMortarDmg: 26,
-  bossSweepSpd: 10.5,
+  bossSweepSpd: 10.8,
   bossSweepDmg: 22,
-  bossBeamWindup: 1.30,
-  bossBeamTime: 4.0,
+  bossBeamWindup: 1.35,
+  bossBeamTime: 4.2,
   bossBeamArc: 1.95,
-  bossBeamLen: 30.0,
-  bossBeamHalfW: 1.55,
-  bossBeamDmg: 20,
+  bossBeamLen: 32.0,
+  bossBeamHalfW: 1.70,
+  bossBeamDmg: 22,
   bossSpiralTime: 3.0,
   bossSpiralSpin: 1.65,
   bossSpiralSpokes: 6,
   bossSpiralRate: 0.17,
   maxEnemies: 150,
   spawnBase: 1.15,
-  spawnGrowth: 0.016,
-  hpGrowth: 0.20,
+  spawnGrowth: 0.011,
+  hpGrowth: 0.16,
   maxWeapons: 4,
   maxPassives: 4,
   weaponMax: 8,

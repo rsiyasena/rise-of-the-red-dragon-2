@@ -370,24 +370,33 @@ async function boot() {
       const simEvents = sim.step(dt, worldMoveX, worldMoveZ);
       handleSimEvents(simEvents);
 
-      // Update dynamic day/dusk/night/storm lighting mood based on voyage time & boss arena
-      const inBoss = !!sim.bossArena;
+      // Update dynamic 15-minute voyage time-of-day mood + bespoke per-boss atmospheric overrides!
+      const activeBoss = (sim.boss && !sim.boss.dead) ? sim.boss : ((sim.miniBoss && !sim.miniBoss.dead) ? sim.miniBoss : null);
+      const inBoss = !!activeBoss;
+      const bossKind = activeBoss?.def.bossKind || null;
       let targetMood = 0;
-      if (inBoss) targetMood = 3.0;
-      else if (sim.time < 150) targetMood = (sim.time / 150) * 0.45;
-      else if (sim.time < 280) targetMood = 0.45 + ((sim.time - 150) / 130) * 1.05;
-      else targetMood = 1.5 + Math.min(0.6, ((sim.time - 280) / 140) * 0.6);
+      if (sim.time < 210) targetMood = (sim.time / 210) * 0.75;
+      else if (sim.time < 450) targetMood = 0.75 + ((sim.time - 210) / 240) * 0.85;
+      else if (sim.time < 675) targetMood = 1.60 + ((sim.time - 450) / 225) * 0.65;
+      else targetMood = 2.25 + Math.min(0.75, ((sim.time - 675) / 225) * 0.75);
 
       lighting.setMoodTarget(targetMood);
+      lighting.setBossMood(activeBoss ? activeBoss.def.mood : null);
       lighting.setFollowPosition(sim.player.x, 0, sim.player.z);
       lighting.update(dt, elapsed);
+
+      // Periodic atmospheric sky lightning flashes during Typhoon Abyss (Black Fang) & Emerald Maelstrom (Leviathan)!
+      if ((bossKind === 'blackfang' || bossKind === 'leviathan') && Math.random() < dt * (bossKind === 'blackfang' ? 0.32 : 0.16)) {
+        stormFlash = Math.max(stormFlash, bossKind === 'blackfang' ? 0.52 : 0.32);
+      }
 
       world.setBossArena(sim.bossArena);
       world.setCameraYaw(cameraRig.yaw);
       fx.setCameraYaw(cameraRig.yaw);
-      world.update(dt, elapsed, inBoss ? 1.0 : Math.max(0, (targetMood - 1.5) * 0.5), fx);
+      const stormFactor = bossKind === 'blackfang' ? 1.0 : (inBoss ? 0.72 : Math.max(0, (targetMood - 1.5) * 0.5));
+      world.update(dt, elapsed, stormFactor, fx);
       cameraRig.setBossFraming(inBoss);
-      audio.setBossIntensity(inBoss || (sim.miniBoss && !sim.miniBoss.dead));
+      audio.setBossIntensity(inBoss);
 
       // Update Player HD-2D Sprite
       const p = sim.player;
@@ -414,39 +423,51 @@ async function boot() {
         liveIds.add(e.id);
         let act = enemyActors.get(e.id);
         if (!act) {
+          const isAnyBoss = !!(e.boss || e.miniBoss);
           act = new SpriteActor(spriteBank, e.spriteKey, {
             height: e.def.h,
             castShadow: true,
-            blobScale: e.boss ? 0.66 : 0.56,
-            bossRingHex: e.boss ? 0xc855ff : (e.miniBoss ? 0xffb838 : 0),
+            brightness: isAnyBoss ? 1.16 : 1.15,
+            ambientLift: isAnyBoss ? 0.72 : 0.68,
+            blobScale: e.boss ? 0.72 : (e.miniBoss ? 0.68 : 0.56),
+            bossRingHex: e.def.ringHex || (e.boss ? 0xc855ff : (e.miniBoss ? 0xffb838 : 0)),
+            ringTex: isAnyBoss ? fxAtlas.heroSigil.texture : null,
+            ringOpacity: isAnyBoss ? 0.56 : 0.42,
           });
           engine.scene.add(act);
           enemyActors.set(e.id, act);
         }
         if (act.key !== e.spriteKey) act.setSheet(e.spriteKey);
+        const wantH = (e.phase2 && e.def.hPhase2) ? e.def.hPhase2 : e.def.h;
+        if (Math.abs(act.height - wantH) > 0.05) act.setHeight(wantH);
         act.position.set(e.x, 0, e.z);
         act.setDirectionFromVector(e.dirX, e.dirZ);
 
         let hopOffset = 0;
-        if (e.def.hop) hopOffset = Math.max(0, Math.sin(e.hopT)) * 0.55;
-        else if (e.def.drift) hopOffset = 0.28 + Math.sin(elapsed * 3.5 + e.seed) * 0.18;
+        if (e.def.hop) hopOffset = Math.max(0, Math.sin(e.hopT)) * (e.miniBoss ? 0.85 : 0.55);
+        else if (e.def.drift) hopOffset = (e.miniBoss ? 0.45 : 0.28) + Math.sin(elapsed * 3.5 + e.seed) * 0.22;
 
         const isCharging = e.windT > 0 || e.castT > 0;
-        // Subtle violet rim-separation on Black Fang even in Phase I so his dark silhouette pops on dark plaza tiles!
-        const aura = e.phase2 ? 0.92 : (isCharging ? 0.85 : (e.boss ? 0.42 : (e.miniBoss ? 0.45 : (e.def.elite ? 0.35 : 0))));
-        const auraHex = e.phase2 ? 0xd466ff : (isCharging ? 0xff3042 : (e.boss ? 0x9e4cff : (e.miniBoss ? 0xffbb44 : 0x4effa6)));
+        const isAnyBoss = !!(e.boss || e.miniBoss);
+        const baseAuraHex = e.def.auraHex || (e.boss ? 0x9e4cff : (e.miniBoss ? 0xffbb44 : 0x4effa6));
+        // Subtle restrained aura on bosses so crisp pixel armor/scales stay 100% readable!
+        const aura = e.phase2 ? 0.42 : (isCharging ? 0.46 : (isAnyBoss ? 0.14 : (e.def.elite ? 0.22 : 0)));
+        const auraHex = e.phase2 ? 0xd466ff : (isCharging ? 0xff4054 : baseAuraHex);
         if (act.footRing) {
-          const pulse = 0.92 + Math.sin(elapsed * 6.0) * 0.1;
-          const rw = e.def.h * 0.48 * pulse;
+          const pulse = 0.94 + Math.sin(elapsed * 4.5) * 0.08;
+          const rw = act.height * (isAnyBoss ? 0.92 : 0.48) * pulse;
           act.footRing.scale.set(rw, 1, rw);
+          act.footRing.rotation.y = elapsed * (e.phase2 ? -1.4 : 0.75);
           if (e.phase2) act.footRing.material.color.setHex(0xe866ff);
         }
 
+        // Restrained 32% hit-flash pulse on colossal bosses so silhouettes NEVER turn into solid white cutouts!
+        const hitFlash = e.flash > 0 ? Math.min(isAnyBoss ? 0.32 : 0.88, e.flash * (isAnyBoss ? 4.5 : 9)) : 0;
         act.updateVisual(dt, {
           moving: !e.castT && !e.windT && !e.chanT,
           speed: e.dashT > 0 ? 1.8 : 0.95,
-          flash: e.flash > 0 ? Math.min(1, e.flash * 9) : 0,
-          flashHex: 0xffffff,
+          flash: hitFlash,
+          flashHex: isAnyBoss ? 0xffe2b0 : 0xffffff,
           aura,
           auraHex,
           hopOffset,
@@ -461,6 +482,7 @@ async function boot() {
         }
       }
 
+      fx.tickBossAtmosphere(dt, bossKind, p.x, p.z);
       fx.sync(sim, dt, elapsed);
 
       cameraRig.setTargetPosition(p.x, 0, p.z, p.vx * 0.14, p.vz * 0.14);

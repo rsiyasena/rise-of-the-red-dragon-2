@@ -34,10 +34,28 @@ const MOODS = [
   {
     name: 'Typhoon Abyss',
     top: 0x090518, horizon: 0x341c4e, bottom: 0x140822,
-    sun: 0xb68aff, sunI: 1.85, sunDir: [-0.32, 0.72, -0.62],
-    hemiSky: 0x6244b8, hemiGround: 0x26122c, hemiI: 1.35,
-    fog: 0x241338, fogDensity: 0.0072,
-    exposure: 1.22, lanternMul: 2.35,
+    sun: 0xb68aff, sunI: 1.95, sunDir: [-0.32, 0.72, -0.62],
+    hemiSky: 0x6244b8, hemiGround: 0x26122c, hemiI: 1.42,
+    fog: 0x241338, fogDensity: 0.0074,
+    exposure: 1.24, lanternMul: 2.45,
+  },
+  // 4: Ao-Qing Reef Leviathan — Bioluminescent Emerald Maelstrom
+  {
+    name: 'Emerald Maelstrom',
+    top: 0x041a24, horizon: 0x12666e, bottom: 0x07262d,
+    sun: 0x52ffe4, sunI: 2.1, sunDir: [0.42, 0.58, -0.68],
+    hemiSky: 0x28c8b8, hemiGround: 0x10343a, hemiI: 1.45,
+    fog: 0x0e444e, fogDensity: 0.0068,
+    exposure: 1.22, lanternMul: 1.95,
+  },
+  // 5: General Yin Ironclad — Blood-Moon Crimson Eclipse
+  {
+    name: 'Blood-Moon Eclipse',
+    top: 0x18040a, horizon: 0x6e121e, bottom: 0x24070e,
+    sun: 0xff4c58, sunI: 2.15, sunDir: [-0.55, 0.48, -0.66],
+    hemiSky: 0xb82c3e, hemiGround: 0x321018, hemiI: 1.38,
+    fog: 0x46101c, fogDensity: 0.0070,
+    exposure: 1.22, lanternMul: 2.25,
   },
 ];
 
@@ -116,13 +134,24 @@ export class LightingSystem {
       this._vfxLights.push({ light: l, life: 0, maxLife: 0.25, peak: 0 });
     }
 
-    this._moodT = 0; // 0..3 continuous mood index
+    this._moodT = 0; // 0..3 continuous voyage mood index
     this._targetMood = 0;
+    this._bossMoodIdx = null; // 1, 3, 4, or 5 when a boss fight overrides atmosphere!
+    this._activeBossMood = 3;
+    this._bossBlend = 0;
     this._lanternMul = 1.0;
     this._sunDirVec = new THREE.Vector3(0.68, 0.42, -0.60).normalize();
     this._tmpC1 = new THREE.Color();
     this._tmpC2 = new THREE.Color();
+    this._tmpC3 = new THREE.Color();
     this._follow = new THREE.Vector3();
+  }
+
+  setBossMood(idxOrNull) {
+    this._bossMoodIdx = idxOrNull;
+    if (idxOrNull !== null && idxOrNull !== undefined) {
+      this._activeBossMood = idxOrNull;
+    }
   }
 
   addLampSource(x, y, z, color = 0xff9444, intensity = 14, distance = 14) {
@@ -158,31 +187,45 @@ export class LightingSystem {
 
   update(dt, elapsed) {
     this._moodT += (this._targetMood - this._moodT) * Math.min(1, dt * 0.85);
+    const bossGoal = this._bossMoodIdx !== null ? 1.0 : 0.0;
+    this._bossBlend += (bossGoal - this._bossBlend) * Math.min(1, dt * 1.45);
+    const bW = this._bossBlend;
+    const BM = MOODS[this._activeBossMood] || MOODS[3];
+
     const idx0 = Math.floor(clamp(this._moodT, 0, 2.999));
     const idx1 = Math.min(3, idx0 + 1);
     const f = this._moodT - idx0;
     const A = MOODS[idx0];
     const B = MOODS[idx1];
 
-    this._mixHex(A.top, B.top, f, this._uSkyTop.value);
-    this._mixHex(A.horizon, B.horizon, f, this._uSkyHorizon.value);
-    this._mixHex(A.bottom, B.bottom, f, this._uSkyBottom.value);
-    this._mixHex(A.sun, B.sun, f, this.sun.color);
-    this._uSunCol.value.copy(this.sun.color);
-    this._mixHex(A.hemiSky, B.hemiSky, f, this.hemi.color);
-    this._mixHex(A.hemiGround, B.hemiGround, f, this.hemi.groundColor);
-    this._mixHex(A.fog, B.fog, f, this.fog.color);
+    const blendColor = (k, out) => {
+      this._mixHex(A[k], B[k], f, out);
+      if (bW > 0.002) {
+        this._tmpC3.setHex(BM[k]);
+        out.lerp(this._tmpC3, bW);
+      }
+    };
+    const blendNum = (k) => lerp(lerp(A[k], B[k], f), BM[k], bW);
 
-    this.sun.intensity = lerp(A.sunI, B.sunI, f);
-    this.hemi.intensity = lerp(A.hemiI, B.hemiI, f);
-    this.fog.density = lerp(A.fogDensity, B.fogDensity, f);
-    this.engine.renderer.toneMappingExposure = lerp(A.exposure, B.exposure, f);
-    this._lanternMul = lerp(A.lanternMul, B.lanternMul, f);
+    blendColor('top', this._uSkyTop.value);
+    blendColor('horizon', this._uSkyHorizon.value);
+    blendColor('bottom', this._uSkyBottom.value);
+    blendColor('sun', this.sun.color);
+    this._uSunCol.value.copy(this.sun.color);
+    blendColor('hemiSky', this.hemi.color);
+    blendColor('hemiGround', this.hemi.groundColor);
+    blendColor('fog', this.fog.color);
+
+    this.sun.intensity = blendNum('sunI');
+    this.hemi.intensity = blendNum('hemiI');
+    this.fog.density = blendNum('fogDensity');
+    this.engine.renderer.toneMappingExposure = blendNum('exposure');
+    this._lanternMul = blendNum('lanternMul');
 
     this._sunDirVec.set(
-      lerp(A.sunDir[0], B.sunDir[0], f),
-      lerp(A.sunDir[1], B.sunDir[1], f),
-      lerp(A.sunDir[2], B.sunDir[2], f)
+      lerp(lerp(A.sunDir[0], B.sunDir[0], f), BM.sunDir[0], bW),
+      lerp(lerp(A.sunDir[1], B.sunDir[1], f), BM.sunDir[1], bW),
+      lerp(lerp(A.sunDir[2], B.sunDir[2], f), BM.sunDir[2], bW)
     ).normalize();
     this._uSunDir.value.copy(this._sunDirVec);
 

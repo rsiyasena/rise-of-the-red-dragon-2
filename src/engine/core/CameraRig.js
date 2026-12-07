@@ -57,9 +57,9 @@ export class CameraRig {
     const next = !!active;
     if (next === this._bossFraming) return;
     this._bossFraming = next;
-    this._defaultDistance = next ? 36 : 29;
+    this._defaultDistance = next ? 38 : 29;
     this.distanceTarget = this._defaultDistance;
-    this.pitchTarget = (next ? 38 : 35) * DEG2RAD;
+    this.pitchTarget = (next ? 37 : 35) * DEG2RAD;
   }
 
   snap() {
