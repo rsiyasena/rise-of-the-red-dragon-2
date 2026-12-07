@@ -135,12 +135,40 @@ async function boot() {
   ui.setBackendBadge(engine.backendName, engine.isWebGPU);
   ui.showScreen('title');
 
-  // Floating touch joystick support for mobile / touchscreens
+  // Floating multi-touch virtual joystick + right-thumb Sea Dash button for phones & tablets
   const stickEl = document.getElementById('touch-stick');
   const knobEl = document.getElementById('touch-knob');
+  const touchDashBtn = document.getElementById('btn-touch-dash');
+  const touchDashLbl = document.getElementById('touch-dash-lbl');
+  let touchMode = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   let touchId = null, stickOx = 0, stickOy = 0;
+  let touchDashQueued = false;
+
+  const syncTouchDashUi = () => {
+    const show = touchMode && mode === 'playing' && !sim.paused && !sim.player.choosing && !sim.over;
+    touchDashBtn.classList.toggle('hidden', !show);
+    if (show) {
+      const cd = sim.player.dashCd;
+      touchDashBtn.classList.toggle('cooling', cd > 0);
+      touchDashLbl.textContent = cd > 0 ? `${cd.toFixed(1)}s` : 'DASH';
+    }
+  };
+
+  touchDashBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    touchMode = true;
+    audio.unlock();
+    if (mode === 'playing' && !sim.paused && !sim.player.choosing) {
+      touchDashQueued = true;
+    }
+  }, { passive: false });
+
   viewport.addEventListener('touchstart', (e) => {
+    touchMode = true;
+    audio.unlock();
     if (mode !== 'playing' || sim.paused || sim.player.choosing) return;
+    if (touchId !== null) return;
     const t = e.changedTouches[0];
     touchId = t.identifier;
     stickOx = t.clientX;
@@ -149,14 +177,16 @@ async function boot() {
     stickEl.style.top = `${stickOy}px`;
     stickEl.classList.remove('hidden');
   }, { passive: true });
+
   viewport.addEventListener('touchmove', (e) => {
     if (touchId === null) return;
+    if (mode === 'playing' && !sim.paused && !sim.player.choosing) e.preventDefault();
     for (const t of e.changedTouches) {
       if (t.identifier !== touchId) continue;
       const dx = t.clientX - stickOx;
       const dy = t.clientY - stickOy;
       const d = Math.hypot(dx, dy);
-      const maxR = 44;
+      const maxR = 46;
       const cl = Math.min(d, maxR);
       const nx = d > 6 ? (dx / d) * (cl / maxR) : 0;
       const ny = d > 6 ? (dy / d) * (cl / maxR) : 0;
@@ -164,8 +194,15 @@ async function boot() {
       input.touchVec.x = nx;
       input.touchVec.y = ny;
     }
-  }, { passive: true });
-  const endTouch = () => {
+  }, { passive: false });
+
+  const endTouch = (e) => {
+    if (touchId === null) return;
+    let ended = false;
+    for (const t of e.changedTouches) {
+      if (t.identifier === touchId) { ended = true; break; }
+    }
+    if (!ended) return;
     touchId = null;
     input.touchVec.x = 0;
     input.touchVec.y = 0;
@@ -278,6 +315,7 @@ async function boot() {
       }
 
       if (mode === 'title') {
+        touchDashBtn.classList.add('hidden');
         ui.handleGamepadMenu(input);
         // Scenic live HD-2D diorama camera orbit behind title & captain select!
         const ang = elapsed * 0.14;
@@ -322,9 +360,12 @@ async function boot() {
       const worldMoveX = mv.x * basis.rightX + mv.y * basis.downX;
       const worldMoveZ = mv.x * basis.rightZ + mv.y * basis.downZ;
 
-      if (!menuOpen && (input.wasPressed('Space') || input.wasPressed('ShiftLeft') || input.wasPressed('ShiftRight') || input.pollGamepadDash()) && !sim.paused && !sim.player.choosing) {
+      const wantDash = input.wasPressed('Space') || input.wasPressed('ShiftLeft') || input.wasPressed('ShiftRight') || input.pollGamepadDash() || touchDashQueued;
+      touchDashQueued = false;
+      if (!menuOpen && wantDash && !sim.paused && !sim.player.choosing) {
         sim.triggerDash(worldMoveX, worldMoveZ);
       }
+      syncTouchDashUi();
 
       const simEvents = sim.step(dt, worldMoveX, worldMoveZ);
       handleSimEvents(simEvents);
