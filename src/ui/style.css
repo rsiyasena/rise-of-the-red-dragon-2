@@ -749,3 +749,114 @@ body.pad-connected .pad-hints {
   .minimap-shell, #minimap { width: 112px; height: 112px; }
   .mb-bars-col { width: 136px; }
 }
+
+
+/* ============================================================
+   SPRITE-STACKING DEMO INSPECTOR BAR (Bottom-Left)
+   ============================================================ */
+.stack-demo-bar {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  z-index: 40;
+  width: 224px;
+  background: rgba(16, 13, 22, 0.84);
+  border: 1px solid rgba(232, 186, 84, 0.42);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  font-family: 'Crimson Pro', Georgia, serif;
+  color: #f4e6c8;
+  pointer-events: auto;
+  overflow: hidden;
+}
+.sdb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  background: rgba(154, 28, 38, 0.36);
+  border-bottom: 1px solid rgba(232, 186, 84, 0.25);
+}
+.sdb-title {
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #f6cf74;
+}
+.sdb-mini {
+  background: transparent;
+  border: 1px solid rgba(232, 186, 84, 0.35);
+  color: #f6cf74;
+  border-radius: 3px;
+  font-size: 10px;
+  padding: 0 5px;
+  cursor: pointer;
+}
+.sdb-body {
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sdb-body.collapsed {
+  display: none;
+}
+.sdb-row {
+  display: flex;
+  gap: 5px;
+}
+.sdb-btn {
+  flex: 1;
+  background: rgba(34, 28, 44, 0.9);
+  border: 1px solid rgba(232, 186, 84, 0.3);
+  color: #e4d6ba;
+  border-radius: 4px;
+  padding: 4px 5px;
+  font-family: 'Cinzel', serif;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.sdb-btn:hover {
+  border-color: rgba(248, 206, 98, 0.72);
+  color: #fff6dc;
+}
+.sdb-btn.active {
+  background: rgba(188, 42, 50, 0.75);
+  border-color: #f6cf74;
+  color: #fff8e4;
+}
+.sdb-slider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #d6c8ad;
+}
+.sdb-slider span {
+  width: 36px;
+  font-family: 'Cinzel', serif;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  color: #e8cfa0;
+}
+.sdb-slider input[type="range"] {
+  flex: 1;
+  accent-color: #e6464e;
+  height: 4px;
+  cursor: pointer;
+}
+.sdb-slider output {
+  width: 30px;
+  text-align: right;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  color: #f6cf74;
+}
+@media (max-width: 720px) {
+  .stack-demo-bar { display: none; }
+}

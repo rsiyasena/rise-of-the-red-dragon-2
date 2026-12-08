@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Rise of the Red Dragon II — HD-2D Survivors</title>
+  <title>Rise of the Red Dragon II — Sprite-Stacking Demo</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=Ma+Shan+Zheng&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" />
@@ -44,7 +44,7 @@
           <div class="seal-stamp title-seal">紅龍</div>
           <span class="orn-line"></span>
         </div>
-        <div class="subtitle-kicker">QING DYNASTY · SOUTH CHINA SEA · HD-2D EDITION</div>
+        <div class="subtitle-kicker">QING DYNASTY · SOUTH CHINA SEA · SPRITE-STACKING DEMO</div>
         <h1 class="main-title">Rise of the Red Dragon <span class="roman">II</span></h1>
         <p class="title-blurb">
           Stand upon Dragon’s Cove as the tide turns dark. Master ancient coastal arts,
@@ -161,6 +161,35 @@
     <div class="mb-bottom-dock">
       <div id="hud-bottom-tray" class="mb-tray"></div>
     </div>
+
+    <!-- SPRITE-STACKING DEMO CONTROLS BAR (Bottom-Left) -->
+    <div id="stack-demo-bar" class="stack-demo-bar">
+      <div class="sdb-head">
+        <span class="sdb-title">SPRITE STACK DEMO</span>
+        <button id="sdb-toggle" class="sdb-mini" title="Collapse/Expand">▾</button>
+      </div>
+      <div id="sdb-body" class="sdb-body">
+        <div class="sdb-row">
+          <button id="sdb-orbit" class="sdb-btn" title="Toggle 360° Auto-Orbit (or hold Q/E)">360° Orbit: OFF</button>
+          <button id="sdb-mood" class="sdb-btn" title="Cycle Lighting & Weather Mood">Mood: Auto</button>
+        </div>
+        <label class="sdb-slider">
+          <span>Slices</span>
+          <input id="sdb-spacing" type="range" min="1.0" max="2.5" step="0.1" value="1.0" />
+          <output id="sdb-spacing-out">1.0x</output>
+        </label>
+        <label class="sdb-slider">
+          <span>Tilt</span>
+          <input id="sdb-squash" type="range" min="0.50" max="0.90" step="0.02" value="0.72" />
+          <output id="sdb-squash-out">0.72</output>
+        </label>
+        <div class="sdb-row">
+          <button id="sdb-outline" class="sdb-btn active">1px Outline</button>
+          <button id="sdb-shadow" class="sdb-btn active">3D Shadow</button>
+          <button id="sdb-tour" class="sdb-btn" title="Warp to next Dragon's Cove Landmark">Warp: Plaza</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- LEVEL-UP MODAL -->
@@ -180,7 +209,7 @@
       <h2 class="modal-title">Calm Upon the Waters</h2>
       <div class="pause-actions">
         <button id="btn-resume" class="plaque primary">Resume Voyage</button>
-        <button id="btn-toggle-dof" class="plaque small">Tilt-Shift DOF: ON</button>
+        <button id="btn-toggle-dof" class="plaque small">1px Pixel Outline: ON</button>
         <div class="boss-test-row">
           <button id="btn-jump-guo" class="plaque small gold-outline">I · Commander Guo</button>
           <button id="btn-jump-leviathan" class="plaque small gold-outline">II · Reef Leviathan</button>
