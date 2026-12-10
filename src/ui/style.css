@@ -300,11 +300,21 @@ body.in-game #sys-strip {
   box-shadow: 0 0 26px rgba(223, 182, 96, 0.35), inset 0 0 18px rgba(227, 59, 68, 0.25);
 }
 .hero-portrait-ring {
-  width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center;
-  background: radial-gradient(circle, rgba(248, 220, 148, 0.22), rgba(12, 8, 12, 0.85) 70%);
-  border: 1px solid rgba(223, 182, 96, 0.5); margin-bottom: 4px;
+  width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle, rgba(248, 220, 148, 0.24), rgba(12, 8, 12, 0.92) 72%);
+  border: 2px solid rgba(223, 182, 96, 0.72);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.78), inset 0 0 12px rgba(248, 220, 148, 0.18);
+  margin-bottom: 4px;
 }
-.hero-portrait-ring img { width: 82px; height: 82px; image-rendering: pixelated; object-fit: contain; }
+.hero-portrait-ring img {
+  width: 100%; height: 100%;
+  image-rendering: pixelated;
+  object-fit: cover;
+  object-position: center 22%;
+  border-radius: 50%;
+  display: block;
+}
 .hero-zh { font-family: var(--font-brush); font-size: 20px; color: var(--gold-bright); line-height: 1; }
 .hero-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--parchment); }
 .hero-title { font-size: 12px; color: var(--gold); font-style: italic; }
@@ -360,13 +370,20 @@ body.in-game #sys-strip {
   display: flex; align-items: stretch; gap: 8px;
 }
 .mb-portrait-mini {
-  width: 44px; height: 44px; flex-shrink: 0;
+  width: 46px; height: 46px; flex-shrink: 0;
+  overflow: hidden;
   background: radial-gradient(circle, rgba(223, 182, 96, 0.28), rgba(10, 6, 10, 0.94));
   border: 2px solid var(--gold);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.8);
   display: grid; place-items: center;
 }
-.mb-portrait-mini img { width: 40px; height: 40px; image-rendering: pixelated; }
+.mb-portrait-mini img {
+  width: 100%; height: 100%;
+  image-rendering: pixelated;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
 
 .mb-bars-col {
   display: flex; flex-direction: column; justify-content: space-between; gap: 4px;

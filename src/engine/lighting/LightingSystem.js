@@ -11,6 +11,7 @@ const MOODS = [
     hemiSky: 0x7c86d6, hemiGround: 0x8a583e, hemiI: 1.35,
     fog: 0xd98a62, fogDensity: 0.0044,
     exposure: 1.08, lanternMul: 0.9,
+    rim: 0xffcf7a, rimI: 0.85,
   },
   // 1: Crimson Dusk — lanterns blaze! (3:30 - 6:30)
   {
@@ -20,6 +21,7 @@ const MOODS = [
     hemiSky: 0x5c5ab2, hemiGround: 0x4b2838, hemiI: 1.25,
     fog: 0x623656, fogDensity: 0.0056,
     exposure: 1.15, lanternMul: 1.55,
+    rim: 0xff9254, rimI: 0.98,
   },
   // 2: Moonlit Midnight Reef (6:30 - Boss)
   {
@@ -29,6 +31,7 @@ const MOODS = [
     hemiSky: 0x3b62be, hemiGround: 0x18203a, hemiI: 1.28,
     fog: 0x182b52, fogDensity: 0.0064,
     exposure: 1.24, lanternMul: 2.1,
+    rim: 0x90ccff, rimI: 0.92,
   },
   // 3: Black Fang Typhoon Storm (Boss Arena)
   {
@@ -38,6 +41,7 @@ const MOODS = [
     hemiSky: 0x6244b8, hemiGround: 0x26122c, hemiI: 1.42,
     fog: 0x241338, fogDensity: 0.0074,
     exposure: 1.24, lanternMul: 2.45,
+    rim: 0xd088ff, rimI: 1.12,
   },
   // 4: Ao-Qing Reef Leviathan — Bioluminescent Emerald Maelstrom
   {
@@ -47,6 +51,7 @@ const MOODS = [
     hemiSky: 0x28c8b8, hemiGround: 0x10343a, hemiI: 1.45,
     fog: 0x0e444e, fogDensity: 0.0068,
     exposure: 1.22, lanternMul: 1.95,
+    rim: 0x60ffe8, rimI: 1.06,
   },
   // 5: General Yin Ironclad — Blood-Moon Crimson Eclipse
   {
@@ -56,6 +61,7 @@ const MOODS = [
     hemiSky: 0xb82c3e, hemiGround: 0x321018, hemiI: 1.38,
     fog: 0x46101c, fogDensity: 0.0070,
     exposure: 1.22, lanternMul: 2.25,
+    rim: 0xff5a66, rimI: 1.08,
   },
 ];
 
@@ -141,11 +147,15 @@ export class LightingSystem {
     this._bossBlend = 0;
     this._lanternMul = 1.0;
     this._sunDirVec = new THREE.Vector3(0.68, 0.42, -0.60).normalize();
+    this.rimColor = new THREE.Color(0xffcf7a);
+    this.rimStrength = 0.85;
     this._tmpC1 = new THREE.Color();
     this._tmpC2 = new THREE.Color();
     this._tmpC3 = new THREE.Color();
     this._follow = new THREE.Vector3();
   }
+
+  get sunDirection() { return this._sunDirVec; }
 
   setBossMood(idxOrNull) {
     this._bossMoodIdx = idxOrNull;
@@ -215,12 +225,14 @@ export class LightingSystem {
     blendColor('hemiSky', this.hemi.color);
     blendColor('hemiGround', this.hemi.groundColor);
     blendColor('fog', this.fog.color);
+    blendColor('rim', this.rimColor);
 
     this.sun.intensity = blendNum('sunI');
     this.hemi.intensity = blendNum('hemiI');
     this.fog.density = blendNum('fogDensity');
     this.engine.renderer.toneMappingExposure = blendNum('exposure');
     this._lanternMul = blendNum('lanternMul');
+    this.rimStrength = blendNum('rimI');
 
     this._sunDirVec.set(
       lerp(lerp(A.sunDir[0], B.sunDir[0], f), BM.sunDir[0], bW),

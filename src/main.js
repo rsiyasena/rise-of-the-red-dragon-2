@@ -7,7 +7,7 @@ import { PostFX } from './engine/render/PostFX.js';
 import { TextureLibrary } from './engine/pixel/TextureLibrary.js';
 import { FxAtlas } from './engine/pixel/FxAtlas.js';
 import { LightingSystem } from './engine/lighting/LightingSystem.js';
-import { SpriteBank, SpriteActor } from './engine/sprite/Sprite3D.js';
+import { SpriteBank, SpriteActor, updateSpriteRimLighting } from './engine/sprite/Sprite3D.js';
 import { DioramaWorld } from './engine/world/DioramaWorld.js';
 import { CombatFX } from './engine/fx/CombatFX.js';
 import { AudioSystem } from './engine/audio/AudioSystem.js';
@@ -326,6 +326,7 @@ async function boot() {
         lighting.setMoodTarget(0.25 + Math.sin(elapsed * 0.08) * 0.25);
         lighting.setFollowPosition(cameraRig.focusPoint.x, 0, cameraRig.focusPoint.z);
         lighting.update(dt, elapsed);
+        updateSpriteRimLighting(lighting.sunDirection, lighting.rimColor, lighting.rimStrength, cameraRig.yaw);
         world.setCameraYaw(cameraRig.yaw);
         fx.setCameraYaw(cameraRig.yaw);
         world.update(dt, elapsed, 0, fx);
@@ -384,6 +385,7 @@ async function boot() {
       lighting.setBossMood(activeBoss ? activeBoss.def.mood : null);
       lighting.setFollowPosition(sim.player.x, 0, sim.player.z);
       lighting.update(dt, elapsed);
+      updateSpriteRimLighting(lighting.sunDirection, lighting.rimColor, lighting.rimStrength, cameraRig.yaw);
 
       // Periodic atmospheric sky lightning flashes during Typhoon Abyss (Black Fang) & Emerald Maelstrom (Leviathan)!
       if ((bossKind === 'blackfang' || bossKind === 'leviathan') && Math.random() < dt * (bossKind === 'blackfang' ? 0.32 : 0.16)) {
@@ -426,9 +428,10 @@ async function boot() {
           const isAnyBoss = !!(e.boss || e.miniBoss);
           act = new SpriteActor(spriteBank, e.spriteKey, {
             height: e.def.h,
+            isBoss: isAnyBoss,
             castShadow: true,
-            brightness: isAnyBoss ? 1.16 : 1.15,
-            ambientLift: isAnyBoss ? 0.72 : 0.68,
+            brightness: isAnyBoss ? 1.15 : 1.13,
+            ambientLift: isAnyBoss ? 0.58 : 0.56,
             blobScale: e.boss ? 0.72 : (e.miniBoss ? 0.68 : 0.56),
             bossRingHex: e.def.ringHex || (e.boss ? 0xc855ff : (e.miniBoss ? 0xffb838 : 0)),
             ringTex: isAnyBoss ? fxAtlas.heroSigil.texture : null,

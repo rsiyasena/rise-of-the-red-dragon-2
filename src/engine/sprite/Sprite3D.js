@@ -1,17 +1,46 @@
 import * as THREE from 'three/webgpu';
-import { uniform, uv, texture, vec2, vec3, vec4, mix, float } from 'three/tsl';
+import {
+  uniform, uv, texture, normalMap,
+  vec2, vec3, mix, float, clamp, max, dot, smoothstep, oneMinus,
+} from 'three/tsl';
 
 const DIR_ROW = { south: 0, west: 1, east: 2, north: 3 };
 const COLS = 5;
 const ROWS = 4;
 
+// Shared per-frame global HD-2D rim lighting uniforms (updated once per frame from LightingSystem)
+const _uRimColor = uniform(new THREE.Color(0xffcf7a));
+const _uRimDir2D = uniform(new THREE.Vector2(0.68, 0.73));
+const _uRimStrength = uniform(0.95);
+
 /**
- * Loads and caches all PixelLab-animated 5x4 HD-2D spritesheets (`public/sprites/<key>.png`).
+ * Projects the live world sun/moon direction onto the billboard camera plane
+ * so every pixel-art sprite catches crisp 1px backlit rim-lighting matching the active mood!
+ */
+export function updateSpriteRimLighting(sunDir, rimColor, rimStrength, cameraYaw = 0) {
+  if (rimColor) _uRimColor.value.copy(rimColor);
+  if (rimStrength !== undefined) _uRimStrength.value = rimStrength;
+  if (sunDir) {
+    // Camera right vector on XZ plane for a Y-rotated billboard facing cameraYaw
+    const rx = Math.cos(cameraYaw);
+    const rz = -Math.sin(cameraYaw);
+    const dx = sunDir.x * rx + sunDir.z * rz;
+    const dy = Math.max(0.28, sunDir.y + 0.34);
+    const len = Math.hypot(dx, dy) || 1;
+    _uRimDir2D.value.set(dx / len, dy / len);
+  }
+}
+
+/**
+ * Loads and caches all 5x4 HD-2D spritesheets (`public/sprites/<key>.png`)
+ * AND auto-generates cached per-cell tangent-space pixel-art normal maps at load time!
  */
 export class SpriteBank {
   constructor() {
     this._loader = new THREE.TextureLoader();
     this._textures = new Map();
+    this._normals = new Map();
+    this._texels = new Map();
     this._blobTex = this._makeBlobShadowTexture();
   }
 
@@ -39,6 +68,124 @@ export class SpriteBank {
     await Promise.all(keys.map((k) => this.load(k)));
   }
 
+  /**
+   * Builds a crisp per-cell tangent-space pixel-art normal map from alpha silhouette bevel
+   * + local luminance micro-relief so sprites dynamically catch sunlight, lanterns & VFX lights.
+   */
+  _buildSpriteNormalMap(img) {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = w;
+    srcCanvas.height = h;
+    const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+    sctx.drawImage(img, 0, 0, w, h);
+    const src = sctx.getImageData(0, 0, w, h).data;
+
+    const dstCanvas = document.createElement('canvas');
+    dstCanvas.width = w;
+    dstCanvas.height = h;
+    const dctx = dstCanvas.getContext('2d');
+    const dstImg = dctx.createImageData(w, h);
+    const dst = dstImg.data;
+
+    const cw = Math.max(1, Math.floor(w / COLS));
+    const ch = Math.max(1, Math.floor(h / ROWS));
+
+    // Precompute luminance & binary opacity once for fast load-time baking
+    const nPx = w * h;
+    const lum = new Float32Array(nPx);
+    const alp = new Float32Array(nPx);
+    for (let i = 0; i < nPx; i++) {
+      const p = i * 4;
+      const a = src[p + 3] / 255;
+      alp[i] = a;
+      lum[i] = (0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]) / 255;
+    }
+
+    for (let row = 0; row < ROWS; row++) {
+      const y0 = row * ch;
+      const y1 = Math.min(h, y0 + ch);
+      for (let col = 0; col < COLS; col++) {
+        const x0 = col * cw;
+        const x1 = Math.min(w, x0 + cw);
+
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            const idx = y * w + x;
+            const outP = idx * 4;
+            if (alp[idx] < 0.35) {
+              dst[outP] = 128;
+              dst[outP + 1] = 128;
+              dst[outP + 2] = 255;
+              dst[outP + 3] = 255;
+              continue;
+            }
+
+            // 1) Silhouette bevel gradient (5x5 clamped to cell -> smooth 3D body curvature!)
+            let gxA = 0;
+            let gyA = 0;
+            for (let ky = -2; ky <= 2; ky++) {
+              const sy = y + ky;
+              const inY = sy >= y0 && sy < y1;
+              for (let kx = -2; kx <= 2; kx++) {
+                if (kx === 0 && ky === 0) continue;
+                const sx = x + kx;
+                const a = (inY && sx >= x0 && sx < x1) ? alp[sy * w + sx] : 0;
+                const invD2 = 1 / (kx * kx + ky * ky);
+                gxA += kx * invD2 * a;
+                gyA += ky * invD2 * a;
+              }
+            }
+
+            // 2) Luminance micro-relief Sobel (3x3 masked to opaque neighbors -> armor/scale/fold relief!)
+            const cL = lum[idx];
+            const sampleL = (sx, sy) => {
+              if (sx < x0 || sx >= x1 || sy < y0 || sy >= y1) return cL;
+              const si = sy * w + sx;
+              return alp[si] > 0.45 ? lum[si] : cL;
+            };
+            const lTL = sampleL(x - 1, y - 1);
+            const lTC = sampleL(x, y - 1);
+            const lTR = sampleL(x + 1, y - 1);
+            const lML = sampleL(x - 1, y);
+            const lMR = sampleL(x + 1, y);
+            const lBL = sampleL(x - 1, y + 1);
+            const lBC = sampleL(x, y + 1);
+            const lBR = sampleL(x + 1, y + 1);
+            const gxL = (lTR + 2 * lMR + lBR) - (lTL + 2 * lML + lBL);
+            const gyL = (lBL + 2 * lBC + lBR) - (lTL + 2 * lTC + lTR);
+
+            // Tangent-space normal: +X right, +Y up (flip top-down image Y), +Z toward camera
+            let nx = -gxA * 0.24 - gxL * 0.42;
+            let ny = gyA * 0.24 + gyL * 0.42;
+            let nz = 0.86;
+            const len = Math.hypot(nx, ny, nz) || 1;
+            nx /= len;
+            ny /= len;
+            nz /= len;
+
+            dst[outP] = Math.round((nx * 0.5 + 0.5) * 255);
+            dst[outP + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+            dst[outP + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+            dst[outP + 3] = 255;
+          }
+        }
+      }
+    }
+
+    dctx.putImageData(dstImg, 0, 0);
+    const nTex = new THREE.CanvasTexture(dstCanvas);
+    nTex.magFilter = THREE.NearestFilter;
+    nTex.minFilter = THREE.NearestFilter;
+    nTex.generateMipmaps = false;
+    nTex.colorSpace = THREE.NoColorSpace;
+    nTex.wrapS = THREE.ClampToEdgeWrapping;
+    nTex.wrapT = THREE.ClampToEdgeWrapping;
+    nTex.needsUpdate = true;
+    return nTex;
+  }
+
   load(key) {
     if (this._textures.has(key)) return Promise.resolve(this._textures.get(key));
     return new Promise((resolve) => {
@@ -54,6 +201,12 @@ export class SpriteBank {
           tex.wrapT = THREE.ClampToEdgeWrapping;
           tex.needsUpdate = true;
           this._textures.set(key, tex);
+          if (tex.image) {
+            const iw = tex.image.naturalWidth || tex.image.width || 480;
+            const ih = tex.image.naturalHeight || tex.image.height || 384;
+            this._texels.set(key, new THREE.Vector2(1 / iw, 1 / ih));
+            this._normals.set(key, this._buildSpriteNormalMap(tex.image));
+          }
           resolve(tex);
         },
         undefined,
@@ -67,6 +220,14 @@ export class SpriteBank {
 
   get(key) {
     return this._textures.get(key) || null;
+  }
+
+  getNormal(key) {
+    return this._normals.get(key) || null;
+  }
+
+  getTexel(key) {
+    return this._texels.get(key) || new THREE.Vector2(1 / 480, 1 / 384);
   }
 }
 
@@ -90,21 +251,28 @@ export class SpriteActor extends THREE.Group {
     this.key = key;
     this.height = opts.height ?? 2.35;
     this.isHero = !!opts.isHero;
-    this.brightness = opts.brightness ?? (this.isHero ? 1.24 : 1.15);
-    this.ambientLift = opts.ambientLift ?? (this.isHero ? 0.84 : 0.68);
+    this.isBoss = !!opts.isBoss;
+    this.brightness = opts.brightness ?? (this.isHero ? 1.20 : (this.isBoss ? 1.15 : 1.13));
+    this.ambientLift = opts.ambientLift ?? (this.isHero ? 0.68 : (this.isBoss ? 0.56 : 0.56));
+    this.rimGain = opts.rimGain ?? (this.isHero ? 0.88 : (this.isBoss ? 0.84 : 0.62));
     this.castShadow = opts.castShadow ?? true;
     this.direction = 'south';
     this._animT = Math.random() * 10;
     this._col = 0;
 
     this.uCell = uniform(new THREE.Vector4(0, 0, COLS, ROWS));
+    this.uTexel = uniform(new THREE.Vector2(1 / 480, 1 / 384));
+    this.uTuning = uniform(new THREE.Vector3(this.brightness, this.ambientLift, this.rimGain));
     this.uFlash = uniform(0.0);
     this.uFlashColor = uniform(new THREE.Color(0xffffff));
     this.uAura = uniform(0.0);
     this.uAuraColor = uniform(new THREE.Color(0xb255ff));
 
     const tex = bank.get(key);
-    this._mat = this._buildMaterial(tex);
+    const normTex = bank.getNormal(key);
+    const texel = bank.getTexel(key);
+    this.uTexel.value.copy(texel);
+    this._mat = this._buildMaterial(tex, normTex);
 
     this.mesh = new THREE.Mesh(_sharedQuadGeo, this._mat);
     this.mesh.scale.set(this.height, this.height, 1);
@@ -147,7 +315,7 @@ export class SpriteActor extends THREE.Group {
     }
   }
 
-  _buildMaterial(tex) {
+  _buildMaterial(tex, normTex) {
     const mat = new THREE.MeshLambertNodeMaterial({
       alphaTest: 0.48,
       side: THREE.DoubleSide,
@@ -161,20 +329,52 @@ export class SpriteActor extends THREE.Group {
       const cellCols = this.uCell.z;
       const cellRows = this.uCell.w;
 
+      const uMin = cellCol.div(cellCols);
+      const vMin = cellRows.sub(1.0).sub(cellRow).div(cellRows);
+      const uMax = cellCol.add(1.0).div(cellCols);
+      const vMax = cellRows.sub(cellRow).div(cellRows);
+
       const uCoord = baseUv.x.add(cellCol).div(cellCols);
       const vCoord = baseUv.y.add(cellRows.sub(1.0).sub(cellRow)).div(cellRows);
-      const sample = texture(tex, vec2(uCoord, vCoord));
+      const cellUv = vec2(uCoord, vCoord);
+      const sample = texture(tex, cellUv);
 
       mat.opacityNode = sample.a;
+
+      // Auto-generated pixel-art normal map so directional sun, lanterns & VFX blasts sculpt character forms!
+      let normalRimWrap = float(0.0);
+      if (normTex) {
+        const nSample = texture(normTex, cellUv);
+        mat.normalNode = normalMap(nSample, vec2(0.95, 0.95));
+        const nVec2 = nSample.xy.mul(2.0).sub(1.0);
+        normalRimWrap = max(dot(nVec2, _uRimDir2D), float(0.0)).mul(0.24);
+      }
+
+      // Crisp 1px Silhouette Directional Rim-Lighting in TSL (all sprites share ONE compiled shader pipeline!)
+      const tx = this.uTexel.x;
+      const ty = this.uTexel.y;
+      const padMin = vec2(uMin.add(tx.mul(0.5)), vMin.add(ty.mul(0.5)));
+      const padMax = vec2(uMax.sub(tx.mul(0.5)), vMax.sub(ty.mul(0.5)));
+
+      const uvSun = clamp(cellUv.add(vec2(_uRimDir2D.x.mul(tx.mul(1.35)), _uRimDir2D.y.mul(ty.mul(1.35)))), padMin, padMax);
+      const uvTop = clamp(cellUv.add(vec2(float(0.0), ty.mul(1.25))), padMin, padMax);
+      const aSun = texture(tex, uvSun).a;
+      const aTop = texture(tex, uvTop).a;
+      const edgeSun = oneMinus(smoothstep(float(0.18), float(0.55), aSun));
+      const edgeTop = oneMinus(smoothstep(float(0.18), float(0.55), aTop)).mul(0.45);
+      const rimMask = clamp(max(edgeSun, edgeTop).add(normalRimWrap), float(0.0), float(1.15));
+
       // Vivid character color lift so hero & enemies pop sharply off sunlit sand AND dark twilight cobbles!
-      const lifted = sample.rgb.mul(this.brightness);
+      const lifted = sample.rgb.mul(this.uTuning.x);
       const tinted = mix(lifted, this.uFlashColor, this.uFlash);
       mat.colorNode = tinted;
-      // Strong wrap-lit self-illumination + restrained rim aura (0.22 max so pixel armor/scales stay crisp!)
-      const flashEm = this.uFlashColor.mul(this.uFlash.mul(1.15));
-      const auraEm = this.uAuraColor.mul(this.uAura.mul(0.22));
-      const spriteLift = lifted.mul(this.ambientLift);
-      mat.emissiveNode = spriteLift.add(flashEm).add(auraEm);
+
+      // Balanced wrap-lit self-illumination + dynamic sun/mood 1px backlit rim + restrained boss aura!
+      const flashEm = this.uFlashColor.mul(this.uFlash.mul(1.12));
+      const auraEm = this.uAuraColor.mul(this.uAura.mul(0.20));
+      const rimEm = _uRimColor.mul(rimMask.mul(_uRimStrength).mul(this.uTuning.z));
+      const spriteLift = lifted.mul(this.uTuning.y);
+      mat.emissiveNode = spriteLift.add(rimEm).add(flashEm).add(auraEm);
     }
     return mat;
   }
@@ -184,8 +384,9 @@ export class SpriteActor extends THREE.Group {
     const tex = this.bank.get(key);
     if (!tex) return;
     this.key = key;
+    this.uTexel.value.copy(this.bank.getTexel(key));
     const oldMat = this._mat;
-    this._mat = this._buildMaterial(tex);
+    this._mat = this._buildMaterial(tex, this.bank.getNormal(key));
     this.mesh.material = this._mat;
     oldMat.dispose();
   }
