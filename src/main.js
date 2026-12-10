@@ -429,6 +429,7 @@ async function boot() {
           act = new SpriteActor(spriteBank, e.spriteKey, {
             height: e.def.h,
             isBoss: isAnyBoss,
+            actionSheet: isAnyBoss,
             castShadow: true,
             brightness: isAnyBoss ? 1.15 : 1.13,
             ambientLift: isAnyBoss ? 0.58 : 0.56,
@@ -466,6 +467,10 @@ async function boot() {
 
         // Restrained 32% hit-flash pulse on colossal bosses so silhouettes NEVER turn into solid white cutouts!
         const hitFlash = e.flash > 0 ? Math.min(isAnyBoss ? 0.32 : 0.88, e.flash * (isAnyBoss ? 4.5 : 9)) : 0;
+        const actionState = isAnyBoss
+          ? ((e.chanT > 0 || e.strikeT > 0 || e.dashT > 0) ? 'attack' : ((e.castT > 0 || e.windT > 0) ? 'windup' : 'move'))
+          : null;
+        const facingX = e.dirX * Math.cos(cameraRig.yaw) - e.dirZ * Math.sin(cameraRig.yaw);
         act.updateVisual(dt, {
           moving: !e.castT && !e.windT && !e.chanT,
           speed: e.dashT > 0 ? 1.8 : 0.95,
@@ -475,6 +480,8 @@ async function boot() {
           auraHex,
           hopOffset,
           cameraYaw: cameraRig.yaw,
+          actionState,
+          facingX,
         });
       }
       for (const [id, act] of enemyActors) {

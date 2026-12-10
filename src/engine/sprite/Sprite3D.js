@@ -252,11 +252,13 @@ export class SpriteActor extends THREE.Group {
     this.height = opts.height ?? 2.35;
     this.isHero = !!opts.isHero;
     this.isBoss = !!opts.isBoss;
+    this.actionSheet = !!opts.actionSheet;
     this.brightness = opts.brightness ?? (this.isHero ? 1.20 : (this.isBoss ? 1.15 : 1.13));
     this.ambientLift = opts.ambientLift ?? (this.isHero ? 0.68 : (this.isBoss ? 0.56 : 0.56));
     this.rimGain = opts.rimGain ?? (this.isHero ? 0.88 : (this.isBoss ? 0.84 : 0.62));
     this.castShadow = opts.castShadow ?? true;
     this.direction = 'south';
+    this._facingRight = false;
     this._animT = Math.random() * 10;
     this._col = 0;
 
@@ -275,6 +277,7 @@ export class SpriteActor extends THREE.Group {
     this._mat = this._buildMaterial(tex, normTex);
 
     this.mesh = new THREE.Mesh(_sharedQuadGeo, this._mat);
+    this.mesh.rotation.order = 'YXZ';
     this.mesh.scale.set(this.height, this.height, 1);
     // Avoid full-quad shadow boxes on alpha-sliced NodeMaterial billboards; use dual soft ground shadow instead
     this.mesh.castShadow = false;
@@ -407,28 +410,90 @@ export class SpriteActor extends THREE.Group {
     }
   }
 
-  updateVisual(dt, { moving = false, speed = 1, flash = 0, flashHex = 0xffffff, aura = 0, auraHex = 0xb255ff, hopOffset = 0, cameraYaw = 0 } = {}) {
-    if (moving) {
-      this._animT += dt * 8.5 * speed;
-      this._col = 1 + (Math.floor(this._animT) % 4);
+  updateVisual(dt, {
+    moving = false, speed = 1, flash = 0, flashHex = 0xffffff,
+    aura = 0, auraHex = 0xb255ff, hopOffset = 0, cameraYaw = 0,
+    actionState = null, facingX = 0,
+  } = {}) {
+    let row = DIR_ROW[this.direction] ?? 0;
+    let extraScaleX = 1.0;
+    let extraScaleY = 1.0;
+    let tiltZ = 0.0;
+    let shakeX = 0.0;
+    let breathe = 0.0;
+
+    if (this.actionSheet) {
+      // Multi-pose Boss Action Sheet:
+      // Row 0/1 = Facing Left (Primary / Crackle-Motion), Row 2/3 = Facing Right (Primary / Crackle-Motion)
+      // Col 0 = Idle, Col 1 = Stride 1, Col 2 = Stride 2, Col 3 = Power Wind-Up, Col 4 = Explosive Attack
+      if (Math.abs(facingX) > 0.14) this._facingRight = facingX > 0;
+      const baseRow = this._facingRight ? 2 : 0;
+      const dirSign = this._facingRight ? 1 : -1;
+      const st = actionState || (moving ? 'move' : 'idle');
+
+      if (st === 'windup') {
+        this._animT += dt * 11.0;
+        this._col = 3;
+        row = baseRow + (Math.floor(this._animT) % 2);
+        const pulse = Math.sin(this._animT * Math.PI);
+        extraScaleX = 1.05 + pulse * 0.025;
+        extraScaleY = 0.94 + pulse * 0.035;
+        tiltZ = dirSign * 0.065;
+        shakeX = -dirSign * 0.08 + Math.sin(this._animT * 5.2) * 0.055;
+        breathe = Math.abs(pulse) * 0.05;
+      } else if (st === 'attack') {
+        this._animT += dt * 13.0;
+        this._col = 4;
+        row = baseRow + (Math.floor(this._animT) % 2);
+        const pulse = Math.sin(this._animT * Math.PI);
+        extraScaleX = 1.10 + pulse * 0.03;
+        extraScaleY = 1.03 - pulse * 0.02;
+        tiltZ = -dirSign * 0.085;
+        shakeX = dirSign * 0.14;
+        breathe = 0.10 + Math.abs(pulse) * 0.06;
+      } else if (st === 'move') {
+        this._animT += dt * 6.4 * speed;
+        const step = Math.floor(this._animT) % 4;
+        // 4-step genuine stride cycle alternating Nano Banana Stride 1 & Stride 2 poses + transition frames
+        this._col = step < 2 ? 1 : 2;
+        row = baseRow + (step % 2);
+        const phase = this._animT * Math.PI * 0.5;
+        breathe = Math.abs(Math.sin(phase)) * 0.13;
+        tiltZ = Math.cos(phase) * 0.042;
+        extraScaleX = 1.0 + Math.sin(phase) * 0.025;
+        extraScaleY = 1.0 - Math.sin(phase) * 0.02;
+      } else {
+        this._animT += dt * 2.6;
+        this._col = 0;
+        row = baseRow + (Math.floor(this._animT) % 2);
+        breathe = Math.sin(this._animT * Math.PI) * 0.04;
+      }
     } else {
-      this._animT += dt * 2.2;
-      this._col = 0;
+      if (moving) {
+        this._animT += dt * 8.5 * speed;
+        this._col = 1 + (Math.floor(this._animT) % 4);
+      } else {
+        this._animT += dt * 2.2;
+        this._col = 0;
+      }
+      row = DIR_ROW[this.direction] ?? 0;
+      breathe = moving ? Math.abs(Math.sin(this._animT * Math.PI * 0.5)) * 0.06 : Math.sin(this._animT) * 0.025;
     }
 
-    const row = DIR_ROW[this.direction] ?? 0;
     this.uCell.value.set(this._col, row, COLS, ROWS);
     this.uFlash.value = flash;
     this.uFlashColor.value.setHex(flashHex);
     this.uAura.value = aura;
     this.uAuraColor.value.setHex(auraHex);
 
-    // Cylindrical billboard facing camera yaw + visceral squash-and-stretch hit recoil!
+    // Cylindrical billboard facing camera yaw + screen-plane combat tilt + visceral squash-and-stretch!
     this.mesh.rotation.y = cameraYaw;
-    const squashX = 1 + flash * 0.20;
-    const squashY = 1 - flash * 0.14;
+    this.mesh.rotation.z = tiltZ;
+    const squashX = (1 + flash * 0.18) * extraScaleX;
+    const squashY = (1 - flash * 0.12) * extraScaleY;
     this.mesh.scale.set(this.height * squashX, this.height * squashY, 1);
-    const breathe = moving ? Math.abs(Math.sin(this._animT * Math.PI * 0.5)) * 0.06 : Math.sin(this._animT) * 0.025;
+    this.mesh.position.x = shakeX * Math.cos(cameraYaw);
+    this.mesh.position.z = -shakeX * Math.sin(cameraYaw);
     this.mesh.position.y = hopOffset + breathe;
   }
 

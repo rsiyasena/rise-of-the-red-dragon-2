@@ -304,6 +304,7 @@ export class GameSim {
       phase2: false,
       castT: 0,
       castKind: null,
+      strikeT: 0,
       chan: null,
       chanT: 0,
       chanA: 0,
@@ -968,6 +969,7 @@ export class GameSim {
       const e = E[i];
       if (e.dead) { E.splice(i, 1); continue; }
       if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
+      if (e.strikeT > 0) e.strikeT = Math.max(0, e.strikeT - dt);
 
       let spd = e.def.spd * (1 + ((e.seed % 0.18) - 0.09));
       if (e.def.hop) {
@@ -1090,8 +1092,11 @@ export class GameSim {
     const col = e.def.ringHex || 0xffaa38;
 
     if (e.castT > 0) {
+      e.dirX = p.x - e.x;
+      e.dirZ = p.z - e.z;
       e.castT -= dt;
       if (e.castT <= 0) {
+        e.strikeT = 0.65;
         if (e.castKind === 'volley') {
           const baseA = Math.atan2(p.z - e.z, p.x - e.x);
           for (let i = -5; i <= 5; i++) {
@@ -1207,6 +1212,8 @@ export class GameSim {
       const k = pool[(e.powCount++ + Math.floor(Math.random() * 2)) % pool.length];
       e.castKind = k;
       e.castT = k === 'summon' ? 0.75 : 1.0;
+      e.dirX = p.x - e.x;
+      e.dirZ = p.z - e.z;
 
       if (k === 'slam') {
         const r = kind === 'ironclad' ? 8.2 : 6.8;
@@ -1301,6 +1308,8 @@ export class GameSim {
     }
 
     if (e.castT > 0) {
+      e.dirX = p.x - e.x;
+      e.dirZ = p.z - e.z;
       e.castT -= dt;
       if (e.castT <= 0) this._fireBossPower(e, fury);
       return 0;
@@ -1373,6 +1382,9 @@ export class GameSim {
 
   _fireBossPower(e, fury) {
     const p = this.player;
+    e.dirX = p.x - e.x;
+    e.dirZ = p.z - e.z;
+    e.strikeT = 0.68;
     const emit = (a, spd, dmg, r = 0.38, life = 4.0) => {
       this.bullets.push({
         id: this.nextId++,
